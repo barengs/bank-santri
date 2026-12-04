@@ -41,8 +41,10 @@ class PaymentPackageController extends Controller
             'items.*.transaction_item_id' => 'required_unless:items.*.category,saku|nullable|exists:transaction_items,id',
             'items.*.item_name'         => 'required|string|max:150',
             'items.*.category'          => 'required|in:pendidikan,asrama,konsumsi,kesehatan,saku,lainnya',
-            'items.*.amount'            => 'required|numeric|min:0',
-            'items.*.is_saku'           => 'boolean',
+            'items.*.amount'              => 'required|numeric|min:0',
+            'items.*.is_saku'             => 'boolean',
+            'items.*.billing_frequency'   => 'nullable|in:monthly,once,yearly',
+            'items.*.target_period'       => 'nullable|string|max:10',
         ]);
 
         if ($validator->fails()) {
@@ -69,6 +71,8 @@ class PaymentPackageController extends Controller
                     'category'            => $item['category'],
                     'amount'              => $item['amount'],
                     'is_saku'             => $isSaku,
+                    'billing_frequency'   => $item['billing_frequency'] ?? 'monthly',
+                    'target_period'       => ($item['billing_frequency'] ?? 'monthly') === 'monthly' ? null : ($item['target_period'] ?? null),
                 ]);
             }
 
@@ -113,6 +117,8 @@ class PaymentPackageController extends Controller
             'items.*.category'            => 'required_with:items|in:pendidikan,asrama,konsumsi,kesehatan,saku,lainnya',
             'items.*.amount'              => 'required_with:items|numeric|min:0',
             'items.*.is_saku'             => 'boolean',
+            'items.*.billing_frequency'   => 'nullable|in:monthly,once,yearly',
+            'items.*.target_period'       => 'nullable|string|max:10',
         ]);
 
         if ($validator->fails()) {
@@ -135,6 +141,8 @@ class PaymentPackageController extends Controller
                         'category'            => $item['category'],
                         'amount'              => $item['amount'],
                         'is_saku'             => $isSaku,
+                        'billing_frequency'   => $item['billing_frequency'] ?? 'monthly',
+                        'target_period'       => ($item['billing_frequency'] ?? 'monthly') === 'monthly' ? null : ($item['target_period'] ?? null),
                     ]);
                 }
                 $package->recalculateTotals();

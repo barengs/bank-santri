@@ -13,6 +13,8 @@ class PaymentPackageItem extends Model
         'category',
         'amount',
         'is_saku',
+        'billing_frequency',
+        'target_period',
     ];
 
     public function transactionItem()

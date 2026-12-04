@@ -39,11 +39,40 @@ class PaymentPackage extends Model
     }
 
     /**
-     * Re-compute total_amount dan saku_amount dari items.
+     * Ambil item paket yang berlaku untuk periode tertentu (format YYYY-MM).
+     * - monthly: selalu berlaku
+     * - once: hanya berlaku jika YYYY-MM cocok dengan target_period
+     * - yearly: hanya berlaku jika bulan (01-12) cocok dengan target_period
+     */
+    public function getItemsForPeriod(?string $billPeriod = null)
+    {
+        $period = $billPeriod ?: now()->format('Y-m');
+        $month = strlen($period) >= 7 ? substr($period, 5, 2) : null;
+
+        return $this->items->filter(function ($item) use ($period, $month) {
+            $freq = $item->billing_frequency ?: 'monthly';
+            if ($freq === 'monthly') {
+                return true;
+            }
+            if ($freq === 'once') {
+                return !empty($item->target_period) && $item->target_period === $period;
+            }
+            if ($freq === 'yearly') {
+                return !empty($item->target_period) && $month !== null
+                    && str_pad((string) ((int) $item->target_period), 2, '0', STR_PAD_LEFT) === $month;
+            }
+            return true;
+        })->values();
+    }
+
+    /**
+     * Re-compute total_amount dan saku_amount dari items (berdasarkan komponen rutin bulanan, atau seluruh item jika tidak ada item bulanan).
      */
     public function recalculateTotals(): void
     {
-        $items = $this->items;
+        $allItems = $this->items;
+        $routineItems = $allItems->filter(fn($i) => ($i->billing_frequency ?: 'monthly') === 'monthly');
+        $items = $routineItems->isNotEmpty() ? $routineItems : $allItems;
         $baseTotal = $items->sum('amount');
         
         $multiplier = 1.0;

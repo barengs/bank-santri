@@ -66,16 +66,19 @@ class BillingService
             ->whereIn('account_number', $accounts->pluck('account_number'))
             ->count();
 
+        $applicableItems = $package->getItemsForPeriod($billPeriod);
+        $periodTotal = (float) $applicableItems->sum('amount');
+
         $targetCount = max(0, $accounts->count() - $existingCount);
-        $totalEstimated = $targetCount * (float) $package->total_amount;
+        $totalEstimated = $targetCount * $periodTotal;
 
         return [
             'bill_period'         => $billPeriod,
             'package'             => [
                 'id'           => $package->id,
                 'name'         => $package->package_name,
-                'total_amount' => (float) $package->total_amount,
-                'items_count'  => $package->items->count(),
+                'total_amount' => $periodTotal,
+                'items_count'  => $applicableItems->count(),
             ],
             'due_date'            => $dueDate ?? Carbon::parse($billPeriod . '-10')->addMonth()->toDateString(),
             'total_active_accounts' => $accounts->count(),
@@ -87,7 +90,7 @@ class BillingService
 
     /**
      * Terbitkan tagihan (Batch Generation) untuk periode tertentu.
-     * Snapshot rincian paket dibekukan secara permanen.
+     * Snapshot rincian paket dibekukan secara permanen sesuai item yang berlaku pada periode tersebut.
      */
     public function generateBills(
         string $billPeriod,
@@ -99,12 +102,26 @@ class BillingService
         $package = PaymentPackage::with(['items.transactionItem'])->findOrFail($packageId);
         $accounts = $this->getEligibleAccountsForPackage($billPeriod, $packageId, $targetAccounts);
 
+        $applicableItems = $package->getItemsForPeriod($billPeriod);
+        $periodTotal = (float) $applicableItems->sum('amount');
+        $periodSaku = (float) $applicableItems->where('is_saku', true)->sum('amount');
+
+        if ($periodTotal <= 0 || $applicableItems->isEmpty()) {
+            return [
+                'bill_period' => $billPeriod,
+                'created'     => 0,
+                'skipped'     => $accounts->count(),
+                'amount_each' => 0,
+                'total_value' => 0,
+            ];
+        }
+
         $snapshot = [
             'package_id'   => $package->id,
             'package_name' => $package->package_name,
-            'total_amount' => (float) $package->total_amount,
-            'saku_amount'  => (float) $package->saku_amount,
-            'items'        => $package->items->map(fn($item) => [
+            'total_amount' => $periodTotal,
+            'saku_amount'  => $periodSaku,
+            'items'        => $applicableItems->map(fn($item) => [
                 'id'                  => $item->id,
                 'transaction_item_id' => $item->transaction_item_id,
                 'coa_code'            => $item->transactionItem?->coa_code,
@@ -113,6 +130,8 @@ class BillingService
                 'category'            => $item->category,
                 'amount'              => (float) $item->amount,
                 'is_saku'             => (bool) $item->is_saku,
+                'billing_frequency'   => $item->billing_frequency ?? 'monthly',
+                'target_period'       => $item->target_period,
             ])->toArray(),
         ];
 
@@ -121,7 +140,7 @@ class BillingService
         $created = 0;
         $skipped = 0;
 
-        DB::transaction(function () use ($accounts, $billPeriod, $package, $snapshot, $calculatedDueDate, $issuedBy, &$created, &$skipped) {
+        DB::transaction(function () use ($accounts, $billPeriod, $package, $snapshot, $periodTotal, $calculatedDueDate, $issuedBy, &$created, &$skipped) {
             foreach ($accounts as $acc) {
                 $exists = Bill::where('account_number', $acc->account_number)
                     ->where('bill_period', $billPeriod)
@@ -137,7 +156,7 @@ class BillingService
                     'package_id'       => $package->id,
                     'bill_period'      => $billPeriod,
                     'package_snapshot' => $snapshot,
-                    'amount'           => $package->total_amount,
+                    'amount'           => $periodTotal,
                     'paid_amount'      => 0,
                     'due_date'         => $calculatedDueDate,
                     'status'           => Bill::STATUS_UNPAID,
@@ -153,8 +172,8 @@ class BillingService
             'bill_period' => $billPeriod,
             'created'     => $created,
             'skipped'     => $skipped,
-            'amount_each' => (float) $package->total_amount,
-            'total_value' => $created * (float) $package->total_amount,
+            'amount_each' => $periodTotal,
+            'total_value' => $created * $periodTotal,
         ];
     }
 

@@ -34,7 +34,7 @@ const PaketPembayaranPage = () => {
         academic_year: '2024/2025',
         semester: '1_bulan',
         is_active: true,
-        items: [{ transaction_item_id: '', item_name: '', category: 'pendidikan', amount: 0, is_saku: false }]
+        items: [{ transaction_item_id: '', item_name: '', category: 'pendidikan', amount: 0, is_saku: false, billing_frequency: 'monthly', target_period: '' }]
     });
 
     const { data: packagesRes, isLoading, isFetching } = useGetPaymentPackagesQuery({
@@ -98,7 +98,9 @@ const PaketPembayaranPage = () => {
                     item_name: i.item_name,
                     category: i.category,
                     amount: i.amount,
-                    is_saku: Boolean(i.is_saku)
+                    is_saku: Boolean(i.is_saku),
+                    billing_frequency: i.billing_frequency || 'monthly',
+                    target_period: i.target_period || ''
                 })) || []
             });
         } else {
@@ -110,7 +112,7 @@ const PaketPembayaranPage = () => {
                 academic_year: '2024/2025',
                 semester: '1_bulan',
                 is_active: true,
-                items: [{ transaction_item_id: '', item_name: '', category: 'pendidikan', amount: 0, is_saku: false }]
+                items: [{ transaction_item_id: '', item_name: '', category: 'pendidikan', amount: 0, is_saku: false, billing_frequency: 'monthly', target_period: '' }]
             });
         }
         setIsModalOpen(true);
@@ -130,7 +132,7 @@ const PaketPembayaranPage = () => {
     const handleAddItem = () => {
         setFormData(prev => ({
             ...prev,
-            items: [...prev.items, { transaction_item_id: '', item_name: '', category: 'pendidikan', amount: 0, is_saku: false }]
+            items: [...prev.items, { transaction_item_id: '', item_name: '', category: 'pendidikan', amount: 0, is_saku: false, billing_frequency: 'monthly', target_period: '' }]
         }));
     };
 
@@ -422,6 +424,63 @@ const PaketPembayaranPage = () => {
                                                 {item.is_saku ? 'UANG SAKU' : 'TAGIHAN'}
                                             </span>
                                         </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-12 gap-2 items-center pt-1">
+                                        <div className="col-span-12 md:col-span-6">
+                                            <select
+                                                className="w-full px-2 py-1 bg-white border border-gray-300 rounded text-[11px] outline-none focus:border-blue-500"
+                                                value={item.billing_frequency || 'monthly'}
+                                                onChange={(e) => {
+                                                    const freq = e.target.value;
+                                                    handleItemChange(index, 'billing_frequency', freq);
+                                                    if (freq === 'monthly') {
+                                                        handleItemChange(index, 'target_period', '');
+                                                    } else if (freq === 'yearly' && !item.target_period) {
+                                                        handleItemChange(index, 'target_period', '12');
+                                                    } else if (freq === 'once' && (!item.target_period || item.target_period.length !== 7)) {
+                                                        handleItemChange(index, 'target_period', new Date().toISOString().slice(0, 7));
+                                                    }
+                                                }}
+                                            >
+                                                <option value="monthly">Rutin Setiap Bulan</option>
+                                                <option value="once">Sekali di Periode Tertentu (YYYY-MM)</option>
+                                                <option value="yearly">Tahunan di Bulan Tertentu</option>
+                                            </select>
+                                        </div>
+                                        {item.billing_frequency === 'once' && (
+                                            <div className="col-span-12 md:col-span-6">
+                                                <input
+                                                    type="month"
+                                                    required
+                                                    className="w-full px-2 py-1 bg-white border border-gray-300 rounded text-[11px] outline-none focus:border-blue-500"
+                                                    value={item.target_period || ''}
+                                                    onChange={(e) => handleItemChange(index, 'target_period', e.target.value)}
+                                                />
+                                            </div>
+                                        )}
+                                        {item.billing_frequency === 'yearly' && (
+                                            <div className="col-span-12 md:col-span-6">
+                                                <select
+                                                    className="w-full px-2 py-1 bg-white border border-gray-300 rounded text-[11px] outline-none focus:border-blue-500"
+                                                    value={item.target_period || '12'}
+                                                    onChange={(e) => handleItemChange(index, 'target_period', e.target.value)}
+                                                >
+                                                    <option value="01">Januari</option>
+                                                    <option value="02">Februari</option>
+                                                    <option value="03">Maret</option>
+                                                    <option value="04">April</option>
+                                                    <option value="05">Mei</option>
+                                                    <option value="06">Juni</option>
+                                                    <option value="07">Juli</option>
+                                                    <option value="08">Agustus</option>
+                                                    <option value="09">September</option>
+                                                    <option value="10">Oktober</option>
+                                                    <option value="11">November</option>
+                                                    <option value="12">Desember</option>
+                                                </select>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             ))}
