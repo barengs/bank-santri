@@ -126,7 +126,7 @@ const NasabahDetailPage = () => {
                         Cetak Rekening Koran
                     </button>
                     <button 
-                        onClick={() => navigate('/mutasi')}
+                        onClick={() => navigate(`/mutasi?account=${encodeURIComponent(account?.account_number || accountNumber || '')}`)}
                         className="px-3 py-1.5 border border-blue-400 text-blue-600 rounded-md text-xs font-medium hover:bg-blue-50 transition-colors"
                     >
                         Cek Mutasi

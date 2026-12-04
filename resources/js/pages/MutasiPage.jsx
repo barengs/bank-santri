@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
     Search, 
     Download, 
@@ -17,13 +18,24 @@ import DataTable from '../components/DataTable';
 import RekeningKoranModal from '../components/RekeningKoranModal';
 
 const MutasiPage = () => {
-    const [accountNumber, setAccountNumber] = useState('');
-    const [searchQuery, setSearchQuery] = useState('');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const accountFromUrl = (searchParams.get('account') || searchParams.get('nis') || '').trim();
+    const [accountNumber, setAccountNumber] = useState(accountFromUrl);
+    const [searchQuery, setSearchQuery] = useState(accountFromUrl);
     const [page, setPage] = useState(1);
     const [isKoranOpen, setIsKoranOpen] = useState(false);
 
     // API Hooks
     const [fetchAccount, { data: accountRes, isFetching: isFetchingAccount }] = useLazyGetAccountDetailQuery();
+
+    useEffect(() => {
+        if (accountFromUrl.length >= 4) {
+            setSearchQuery(accountFromUrl);
+            setAccountNumber(accountFromUrl);
+            setPage(1);
+            fetchAccount(accountFromUrl);
+        }
+    }, [accountFromUrl, fetchAccount]);
     const { data: transRes, isFetching: isFetchingTrans } = useGetAccountTransactionsQuery({
         accountNumber,
         page,
@@ -42,10 +54,12 @@ const MutasiPage = () => {
 
     const handleSearch = (e) => {
         e.preventDefault();
-        if (searchQuery.trim().length >= 4) {
+        const trimmed = searchQuery.trim();
+        if (trimmed.length >= 4) {
             setPage(1);
-            setAccountNumber(searchQuery.trim());
-            fetchAccount(searchQuery.trim());
+            setAccountNumber(trimmed);
+            setSearchParams({ account: trimmed });
+            fetchAccount(trimmed);
         }
     };
 
