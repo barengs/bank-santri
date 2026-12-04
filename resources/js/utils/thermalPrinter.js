@@ -1,5 +1,5 @@
-// Utility untuk mencetak struk ke Printer Thermal POS (ESC/POS)
-// Mendukung koneksi Wireless (Web Bluetooth) dan Wired (WebUSB)
+// Utility untuk mencetak struk ke Printer Thermal POS (ESC/POS & Driver OS)
+// Mendukung koneksi: Driver OS (Browser), WebUSB, Web Serial (COM), dan Web Bluetooth (BLE)
 
 const BLE_PRINTER_SERVICES = [
     '000018f0-0000-1000-8000-00805f9b34fb', // Standard BLE Thermal Printer
@@ -19,15 +19,68 @@ const BLE_WRITE_CHARACTERISTICS = [
 
 const PAPER_WIDTH_KEY = 'bms_pos_paper_width';
 const AUTO_PRINT_KEY = 'bms_pos_auto_print';
+const PRINTER_SETTINGS_KEY = 'bms_pos_printer_settings';
+
+const DEFAULT_SETTINGS = {
+    mode: 'browser', // 'browser' | 'usb' | 'serial' | 'bluetooth'
+    paperWidth: 58,
+    autoPrint: false,
+    baudRate: 9600,
+    deviceName: '',
+    usbVendorId: null,
+    usbProductId: null,
+};
+
+export const getPrinterSettings = () => {
+    try {
+        const raw = localStorage.getItem(PRINTER_SETTINGS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+            ...DEFAULT_SETTINGS,
+            ...parsed,
+            paperWidth: parsed.paperWidth === 80 || localStorage.getItem(PAPER_WIDTH_KEY) === '80' ? 80 : 58,
+            autoPrint:
+                parsed.autoPrint !== undefined
+                    ? Boolean(parsed.autoPrint)
+                    : localStorage.getItem(AUTO_PRINT_KEY) === '1',
+        };
+    } catch {
+        return { ...DEFAULT_SETTINGS };
+    }
+};
+
+export const savePrinterSettings = (partial) => {
+    const next = { ...getPrinterSettings(), ...partial };
+    localStorage.setItem(PRINTER_SETTINGS_KEY, JSON.stringify(next));
+    localStorage.setItem(PAPER_WIDTH_KEY, String(next.paperWidth === 80 ? 80 : 58));
+    localStorage.setItem(AUTO_PRINT_KEY, next.autoPrint ? '1' : '0');
+
+    // Jika mode 'browser', langsung aktifkan status terhubung ke Driver OS
+    if (next.mode === 'browser') {
+        connectionState = {
+            connected: true,
+            type: 'browser',
+            name: next.deviceName || 'Printer Sistem (Driver OS)',
+            device: null,
+            characteristic: null,
+            usbEndpoint: null,
+            usbInterface: null,
+            serialPort: null,
+        };
+        notifyListeners();
+    }
+    return next;
+};
 
 let connectionState = {
     connected: false,
-    type: null, // 'bluetooth' | 'usb' | null
+    type: null, // 'browser' | 'bluetooth' | 'usb' | 'serial' | null
     name: '',
     device: null,
     characteristic: null,
     usbEndpoint: null,
     usbInterface: null,
+    serialPort: null,
 };
 
 const listeners = new Set();
@@ -49,21 +102,16 @@ export const subscribePrinterState = (callback) => {
     return () => listeners.delete(callback);
 };
 
-export const getPaperWidth = () => {
-    const saved = localStorage.getItem(PAPER_WIDTH_KEY);
-    return saved === '80' ? 80 : 58;
-};
+export const getPaperWidth = () => getPrinterSettings().paperWidth;
 
 export const setPaperWidth = (width) => {
-    localStorage.setItem(PAPER_WIDTH_KEY, String(width === 80 ? 80 : 58));
+    savePrinterSettings({ paperWidth: width === 80 ? 80 : 58 });
 };
 
-export const getAutoPrint = () => {
-    return localStorage.getItem(AUTO_PRINT_KEY) === '1';
-};
+export const getAutoPrint = () => getPrinterSettings().autoPrint;
 
 export const setAutoPrint = (enabled) => {
-    localStorage.setItem(AUTO_PRINT_KEY, enabled ? '1' : '0');
+    savePrinterSettings({ autoPrint: Boolean(enabled) });
 };
 
 export const isBluetoothSupported = () =>
@@ -71,6 +119,9 @@ export const isBluetoothSupported = () =>
 
 export const isUsbSupported = () =>
     typeof navigator !== 'undefined' && Boolean(navigator.usb);
+
+export const isSerialSupported = () =>
+    typeof navigator !== 'undefined' && Boolean(navigator.serial);
 
 export const disconnectPrinter = async () => {
     try {
@@ -83,6 +134,9 @@ export const disconnectPrinter = async () => {
             }
             await connectionState.device.close().catch(() => {});
         }
+        if (connectionState.type === 'serial' && connectionState.serialPort) {
+            await connectionState.serialPort.close().catch(() => {});
+        }
     } finally {
         connectionState = {
             connected: false,
@@ -92,9 +146,27 @@ export const disconnectPrinter = async () => {
             characteristic: null,
             usbEndpoint: null,
             usbInterface: null,
+            serialPort: null,
         };
         notifyListeners();
     }
+};
+
+export const connectBrowserPrinter = (customName = '') => {
+    const label = customName || 'Printer Sistem (Driver OS)';
+    savePrinterSettings({ mode: 'browser', deviceName: label });
+    connectionState = {
+        connected: true,
+        type: 'browser',
+        name: label,
+        device: null,
+        characteristic: null,
+        usbEndpoint: null,
+        usbInterface: null,
+        serialPort: null,
+    };
+    notifyListeners();
+    return getPrinterState();
 };
 
 export const connectBluetoothPrinter = async () => {
@@ -119,6 +191,7 @@ export const connectBluetoothPrinter = async () => {
                 characteristic: null,
                 usbEndpoint: null,
                 usbInterface: null,
+                serialPort: null,
             };
             notifyListeners();
         }
@@ -153,14 +226,85 @@ export const connectBluetoothPrinter = async () => {
         throw new Error('Characteristic cetak ESC/POS tidak ditemukan pada perangkat Bluetooth ini.');
     }
 
+    const name = device.name || 'Printer Bluetooth';
+    savePrinterSettings({ mode: 'bluetooth', deviceName: name });
+
     connectionState = {
         connected: true,
         type: 'bluetooth',
-        name: device.name || 'Printer Bluetooth',
+        name,
         device,
         characteristic: writableChar,
         usbEndpoint: null,
         usbInterface: null,
+        serialPort: null,
+    };
+    notifyListeners();
+    return getPrinterState();
+};
+
+const openUsbDevice = async (device) => {
+    try {
+        if (!device.opened) {
+            await device.open();
+        }
+        if (device.configuration === null) {
+            await device.selectConfiguration(1);
+        }
+    } catch (err) {
+        const msg = String(err?.message || err || '');
+        if (err?.name === 'SecurityError' || /access denied/i.test(msg)) {
+            throw new Error(
+                'Akses USB ditolak OS karena driver printer bawaan (Windows/CUPS) sedang mengunci port USB. Gunakan mode "Printer Sistem (Driver OS)" atau "Web Serial (COM)" di menu Pengaturan.'
+            );
+        }
+        throw err;
+    }
+
+    let claimedInterface = null;
+    let targetEndpoint = null;
+
+    for (const iface of device.configuration.interfaces) {
+        for (const alt of iface.alternates) {
+            const outEp = alt.endpoints.find((ep) => ep.direction === 'out');
+            if (outEp) {
+                try {
+                    await device.claimInterface(iface.interfaceNumber);
+                    claimedInterface = iface.interfaceNumber;
+                    targetEndpoint = outEp.endpointNumber;
+                    break;
+                } catch {
+                    // Coba interface berikutnya jika interface ini dikunci driver lain
+                }
+            }
+        }
+        if (targetEndpoint !== null) break;
+    }
+
+    if (claimedInterface === null || targetEndpoint === null) {
+        await device.close().catch(() => {});
+        throw new Error(
+            'Interface USB printer dikunci oleh driver OS (Access denied). Gunakan mode "Printer Sistem (Driver OS)" atau "Web Serial (COM)" di Pengaturan.'
+        );
+    }
+
+    const name = device.productName || 'Printer USB';
+    savePrinterSettings({
+        mode: 'usb',
+        deviceName: name,
+        usbVendorId: device.vendorId,
+        usbProductId: device.productId,
+    });
+
+    connectionState = {
+        connected: true,
+        type: 'usb',
+        name,
+        device,
+        characteristic: null,
+        usbEndpoint: targetEndpoint,
+        usbInterface: claimedInterface,
+        serialPort: null,
     };
     notifyListeners();
     return getPrinterState();
@@ -173,51 +317,101 @@ export const connectUsbPrinter = async () => {
 
     await disconnectPrinter();
 
-    const device = await navigator.usb.requestDevice({
-        filters: [{ classCode: 0x07 }, {}].slice(0, 1), // Printer class 0x07
-    }).catch(async (err) => {
-        if (err?.name === 'NotFoundError') throw err;
-        // Fallback jika user memilih printer non-standard class
-        return navigator.usb.requestDevice({ filters: [] });
-    });
+    const device = await navigator.usb
+        .requestDevice({
+            filters: [{ classCode: 0x07 }], // Printer class 0x07
+        })
+        .catch(async (err) => {
+            if (err?.name === 'NotFoundError') throw err;
+            return navigator.usb.requestDevice({ filters: [] });
+        });
 
-    await device.open();
-    if (device.configuration === null) {
-        await device.selectConfiguration(1);
+    return openUsbDevice(device);
+};
+
+export const connectSerialPrinter = async (baudRate) => {
+    if (!isSerialSupported()) {
+        throw new Error('Browser tidak mendukung Web Serial. Gunakan Chrome/Edge di HTTPS.');
     }
 
-    let targetInterface = null;
-    let targetEndpoint = null;
+    await disconnectPrinter();
 
-    for (const iface of device.configuration.interfaces) {
-        for (const alt of iface.alternates) {
-            const outEp = alt.endpoints.find((ep) => ep.direction === 'out');
-            if (outEp) {
-                targetInterface = iface.interfaceNumber;
-                targetEndpoint = outEp.endpointNumber;
-                break;
-            }
-        }
-        if (targetEndpoint !== null) break;
-    }
+    const targetBaud = Number(baudRate || getPrinterSettings().baudRate || 9600);
+    const port = await navigator.serial.requestPort();
+    await port.open({ baudRate: targetBaud });
 
-    if (targetInterface === null || targetEndpoint === null) {
-        await device.close().catch(() => {});
-        throw new Error('Endpoint output USB printer tidak ditemukan.');
-    }
-
-    await device.claimInterface(targetInterface);
+    const info = port.getInfo ? port.getInfo() : {};
+    const name = info.usbVendorId ? `Printer Serial (${info.usbVendorId}:${info.usbProductId || ''})` : 'Printer Serial (COM)';
+    savePrinterSettings({ mode: 'serial', baudRate: targetBaud, deviceName: name });
 
     connectionState = {
         connected: true,
-        type: 'usb',
-        name: device.productName || 'Printer USB',
-        device,
+        type: 'serial',
+        name,
+        device: null,
         characteristic: null,
-        usbEndpoint: targetEndpoint,
-        usbInterface: targetInterface,
+        usbEndpoint: null,
+        usbInterface: null,
+        serialPort: port,
     };
     notifyListeners();
+    return getPrinterState();
+};
+
+/**
+ * Sinkronisasi otomatis dengan printer yang sudah disimpan di Pengaturan (tanpa popup jika izin sudah ada).
+ */
+export const syncSavedPrinter = async () => {
+    const settings = getPrinterSettings();
+
+    if (settings.mode === 'browser') {
+        return connectBrowserPrinter(settings.deviceName);
+    }
+
+    if (settings.mode === 'usb' && isUsbSupported() && !connectionState.connected) {
+        try {
+            const devices = await navigator.usb.getDevices();
+            const match =
+                devices.find(
+                    (d) =>
+                        settings.usbVendorId &&
+                        d.vendorId === settings.usbVendorId &&
+                        d.productId === settings.usbProductId
+                ) || devices[0];
+            if (match) {
+                return await openUsbDevice(match);
+            }
+        } catch {
+            // Biarkan manual connect jika OS menolak
+        }
+    }
+
+    if (settings.mode === 'serial' && isSerialSupported() && !connectionState.connected) {
+        try {
+            const ports = await navigator.serial.getPorts();
+            if (ports[0]) {
+                const port = ports[0];
+                if (!port.readable && !port.writable) {
+                    await port.open({ baudRate: settings.baudRate || 9600 });
+                }
+                connectionState = {
+                    connected: true,
+                    type: 'serial',
+                    name: settings.deviceName || 'Printer Serial (COM)',
+                    device: null,
+                    characteristic: null,
+                    usbEndpoint: null,
+                    usbInterface: null,
+                    serialPort: port,
+                };
+                notifyListeners();
+                return getPrinterState();
+            }
+        } catch {
+            // Biarkan manual connect
+        }
+    }
+
     return getPrinterState();
 };
 
@@ -248,6 +442,19 @@ const sendRawBytes = async (bytes) => {
 
     if (connectionState.type === 'usb') {
         await connectionState.device.transferOut(connectionState.usbEndpoint, bytes);
+        return;
+    }
+
+    if (connectionState.type === 'serial') {
+        const writer = connectionState.serialPort?.writable?.getWriter();
+        if (!writer) {
+            throw new Error('Port Serial printer tidak siap menulis data.');
+        }
+        try {
+            await writer.write(bytes);
+        } finally {
+            writer.releaseLock();
+        }
     }
 };
 
@@ -283,12 +490,8 @@ export const buildEscPosReceipt = (data, title = 'BUKTI SETORAN TUNAI', paperMm 
     const pushBytes = (...arr) => chunks.push(new Uint8Array(arr));
     const pushText = (str) => chunks.push(encoder.encode(str + '\n'));
 
-    // ESC @ (Initialize)
     pushBytes(0x1b, 0x40);
-
-    // Align Center
     pushBytes(0x1b, 0x61, 0x01);
-    // Bold ON + Double Height/Width OFF
     pushBytes(0x1b, 0x45, 0x01);
     pushText('BANK SANTRI');
     pushBytes(0x1b, 0x45, 0x00);
@@ -296,7 +499,6 @@ export const buildEscPosReceipt = (data, title = 'BUKTI SETORAN TUNAI', paperMm 
     pushText(title.toUpperCase());
     pushText(divider);
 
-    // Align Left
     pushBytes(0x1b, 0x61, 0x00);
     const nowStr = new Date().toLocaleString('id-ID', {
         day: '2-digit',
@@ -310,17 +512,13 @@ export const buildEscPosReceipt = (data, title = 'BUKTI SETORAN TUNAI', paperMm 
     pushText(padPair('Ref', data.payment_ref || data.reference_number || '-', width));
     pushText(padPair('NIS/Rek', data.account_number || '-', width));
 
-    const nameLines = wrapText(`Nama: ${(data.customer_name || '-').toUpperCase()}`, width);
-    nameLines.forEach(pushText);
+    wrapText(`Nama: ${(data.customer_name || '-').toUpperCase()}`, width).forEach(pushText);
 
     if (data.package_name || data.type) {
-        const typeLines = wrapText(`Jenis: ${data.package_name || data.type}`, width);
-        typeLines.forEach(pushText);
+        wrapText(`Jenis: ${data.package_name || data.type}`, width).forEach(pushText);
     }
 
     pushText(divider);
-
-    // Bold Nominal
     pushBytes(0x1b, 0x45, 0x01);
     pushText(padPair('TOTAL', formatIDR(data.amount || data.total_amount), width));
     pushBytes(0x1b, 0x45, 0x00);
@@ -335,13 +533,10 @@ export const buildEscPosReceipt = (data, title = 'BUKTI SETORAN TUNAI', paperMm 
     }
 
     pushText(divider);
-
-    // Footer Center
     pushBytes(0x1b, 0x61, 0x01);
     pushText('Terima Kasih');
     pushText('Simpan struk sebagai bukti sah');
 
-    // Feed 4 lines + Partial Cut (GS V 66 0)
     pushBytes(0x1b, 0x64, 0x04);
     pushBytes(0x1d, 0x56, 0x42, 0x00);
 
@@ -355,8 +550,97 @@ export const buildEscPosReceipt = (data, title = 'BUKTI SETORAN TUNAI', paperMm 
     return result;
 };
 
+const printThermalViaBrowser = (data, title = 'BUKTI SETORAN TUNAI', paperMm = 58) => {
+    const nowStr = new Date().toLocaleString('id-ID', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  @page { size: ${paperMm}mm auto; margin: 2mm; }
+  body {
+    width: ${paperMm - 4}mm;
+    margin: 0;
+    padding: 0;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #000;
+  }
+  .center { text-align: center; }
+  .bold { font-weight: bold; }
+  .divider { border-top: 1px dashed #000; margin: 5px 0; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+</style>
+</head>
+<body>
+  <div class="center bold">BANK SANTRI</div>
+  <div class="center">E-PANYEPPEN</div>
+  <div class="center">${String(title).toUpperCase()}</div>
+  <div class="divider"></div>
+  <div class="row"><span>Tanggal</span><span>${nowStr}</span></div>
+  <div class="row"><span>Ref</span><span>${data.payment_ref || data.reference_number || '-'}</span></div>
+  <div class="row"><span>NIS/Rek</span><span>${data.account_number || '-'}</span></div>
+  <div>Nama: ${(data.customer_name || '-').toUpperCase()}</div>
+  ${data.package_name || data.type ? `<div>Jenis: ${data.package_name || data.type}</div>` : ''}
+  <div class="divider"></div>
+  <div class="row bold"><span>TOTAL</span><span>${formatIDR(data.amount || data.total_amount)}</span></div>
+  ${data.balance_after !== undefined && data.balance_after !== null ? `<div class="row"><span>Saldo Akhir</span><span>${formatIDR(data.balance_after)}</span></div>` : ''}
+  ${data.description ? `<div class="divider"></div><div>Ket: ${data.description}</div>` : ''}
+  <div class="divider"></div>
+  <div class="center">Terima Kasih</div>
+  <div class="center">Simpan struk sebagai bukti sah</div>
+</body>
+</html>`;
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+        document.body.removeChild(iframe);
+        throw new Error('Gagal menyiapkan halaman cetak browser.');
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    setTimeout(() => {
+        try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        } finally {
+            setTimeout(() => {
+                if (iframe.parentNode) document.body.removeChild(iframe);
+            }, 1500);
+        }
+    }, 150);
+};
+
 export const printThermalReceipt = async (receiptData, title = 'BUKTI SETORAN TUNAI') => {
-    const paperMm = getPaperWidth();
-    const bytes = buildEscPosReceipt(receiptData, title, paperMm);
+    const settings = getPrinterSettings();
+    if (!connectionState.connected && settings.mode === 'browser') {
+        connectBrowserPrinter(settings.deviceName);
+    }
+
+    if (connectionState.type === 'browser') {
+        printThermalViaBrowser(receiptData, title, settings.paperWidth);
+        return;
+    }
+
+    const bytes = buildEscPosReceipt(receiptData, title, settings.paperWidth);
     await sendRawBytes(bytes);
 };

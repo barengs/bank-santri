@@ -29,6 +29,9 @@ import {
     subscribePrinterState,
     connectBluetoothPrinter,
     connectUsbPrinter,
+    connectSerialPrinter,
+    connectBrowserPrinter,
+    syncSavedPrinter,
     disconnectPrinter,
     printThermalReceipt,
     getPaperWidth,
@@ -37,6 +40,7 @@ import {
     setAutoPrint,
     isBluetoothSupported,
     isUsbSupported,
+    isSerialSupported,
 } from '../../utils/thermalPrinter';
 
 const TopUpCashPage = () => {
@@ -59,7 +63,9 @@ const TopUpCashPage = () => {
     const [isPrintingPos, setIsPrintingPos] = useState(false);
 
     useEffect(() => {
-        return subscribePrinterState(setPrinterState);
+        const unsub = subscribePrinterState(setPrinterState);
+        syncSavedPrinter();
+        return unsub;
     }, []);
 
     // API Hooks
@@ -459,10 +465,56 @@ const TopUpCashPage = () => {
                     <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-[11px]">
                         <span className={`w-2 h-2 rounded-full ${printerState.connected ? 'bg-emerald-500' : 'bg-gray-300'}`} />
                         <span className="font-semibold text-gray-700">
-                            {printerState.connected ? `${printerState.name} (${printerState.type === 'usb' ? 'USB' : 'BT'})` : 'Printer POS'}
+                            {printerState.connected
+                                ? `${printerState.name} (${
+                                      printerState.type === 'usb'
+                                          ? 'USB'
+                                          : printerState.type === 'serial'
+                                          ? 'COM'
+                                          : printerState.type === 'browser'
+                                          ? 'OS'
+                                          : 'BT'
+                                  })`
+                                : 'Printer POS'}
                         </span>
                         {!printerState.connected ? (
                             <>
+                                <button
+                                    type="button"
+                                    disabled={isConnectingPrinter}
+                                    onClick={() => {
+                                        const state = connectBrowserPrinter();
+                                        toast.success(`Tersinkron ke ${state.name}`);
+                                    }}
+                                    className="px-1.5 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded flex items-center gap-1 font-semibold"
+                                    title="Gunakan Printer Sistem / Driver OS"
+                                >
+                                    <Printer className="w-3 h-3" />
+                                    OS
+                                </button>
+                                {isSerialSupported() && (
+                                    <button
+                                        type="button"
+                                        disabled={isConnectingPrinter}
+                                        onClick={async () => {
+                                            setIsConnectingPrinter(true);
+                                            try {
+                                                const state = await connectSerialPrinter();
+                                                toast.success(`Printer Serial terhubung: ${state.name}`);
+                                            } catch (err) {
+                                                if (err?.name !== 'NotFoundError') {
+                                                    toast.error(err?.message || 'Gagal menghubungkan printer Serial');
+                                                }
+                                            } finally {
+                                                setIsConnectingPrinter(false);
+                                            }
+                                        }}
+                                        className="px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded flex items-center gap-1 font-semibold"
+                                        title="Hubungkan Printer Serial (Port COM)"
+                                    >
+                                        COM
+                                    </button>
+                                )}
                                 {isBluetoothSupported() && (
                                     <button
                                         type="button"
