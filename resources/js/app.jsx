@@ -32,6 +32,7 @@ import COAPage from './pages/master/COAPage';
 import TransactionTypePage from './pages/master/TransactionTypePage';
 import TransactionItemPage from './pages/master/TransactionItemPage';
 import SettingPage from './pages/master/SettingPage';
+import PrinterSettingPage from './pages/master/PrinterSettingPage';
 import UserManagementPage from './pages/security/UserManagementPage';
 import MenuManagementPage from './pages/security/MenuManagementPage';
 import RoleManagementPage from './pages/security/RoleManagementPage';
@@ -87,6 +88,7 @@ const App = () => {
                                 <Route path="user" element={<UserManagementPage />} />
                                 <Route path="koperasi-merchant" element={<KoperasiMerchantPage />} />
                                 <Route path="pengaturan" element={<SettingPage />} />
+                                <Route path="printer" element={<PrinterSettingPage />} />
                             </Route>
 
                             {/* Security & RBAC Routes */}

@@ -32,7 +32,8 @@ import {
     Info,
     Database,
     ClipboardList,
-    Home
+    Home,
+    Printer
 } from 'lucide-react';
 import { useGetSidebarQuery } from '../store/securityApi';
 
@@ -41,7 +42,7 @@ const IconMap = {
     Banknote, PieChart, Package, Receipt, ShieldCheck, ShoppingCart,
     PlusCircle, Send, ArrowRightLeft, ChevronDown, DollarSign, Store, Lock,
     ArrowUpCircle, Briefcase, UserPlus, FileText, Landmark, Shield,
-    GraduationCap, BookOpen, Info, Database, ClipboardList, Home
+    GraduationCap, BookOpen, Info, Database, ClipboardList, Home, Printer
 };
 
 const Sidebar = ({ isOpen, setIsOpen }) => {

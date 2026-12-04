@@ -50,6 +50,7 @@ class RBACSeeder extends Seeder
                 ['name' => 'Jenis Transaksi Bank', 'icon' => 'Settings', 'path' => '/master/jenis-transaksi'],
                 ['name' => 'Merchant Koperasi', 'icon' => 'Store', 'path' => '/master/koperasi-merchant'],
                 ['name' => 'Pengaturan Bank', 'icon' => 'ShieldCheck', 'path' => '/master/pengaturan'],
+                ['name' => 'Pengaturan Printer', 'icon' => 'Printer', 'path' => '/master/printer'],
             ]],
 
             ['name' => 'divider_security', 'is_divider' => true, 'roles' => ['admin']],
