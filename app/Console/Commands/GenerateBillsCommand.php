@@ -20,22 +20,40 @@ class GenerateBillsCommand extends Command
         $packageId = $this->option('package');
         $dueDate = $this->option('due-date');
 
-        if (!$packageId) {
-            $this->error('Opsi --package [ID] wajib diisi.');
-            return self::FAILURE;
+        $packageIds = $packageId
+            ? [(int) $packageId]
+            : \App\Models\PaymentPackage::where('is_active', true)
+                ->whereIn('semester', ['1_bulan', '1 bulan', '1'])
+                ->where('package_name', 'not like', '%pendaftaran%')
+                ->whereHas('paymentRecords', fn($q) => $q->where('status', 'paid'))
+                ->pluck('id')
+                ->all();
+
+        if (empty($packageIds)) {
+            $this->info('Tidak ada paket pembayaran aktif dengan peserta awal untuk diterbitkan tagihannya.');
+            return self::SUCCESS;
         }
 
         $this->info("Memulai pembuatan tagihan untuk periode {$period}...");
 
         try {
-            $result = $billingService->generateBills(
-                $period,
-                (int) $packageId,
-                $dueDate,
-                null // null for CLI
-            );
+            $totalCreated = 0;
+            $totalSkipped = 0;
+            $totalValue = 0;
 
-            $this->info("Selesai! Dibuat: {$result['created']}, Dilewati: {$result['skipped']}, Total: Rp " . number_format($result['total_value'], 0, ',', '.'));
+            foreach ($packageIds as $pkgId) {
+                $result = $billingService->generateBills(
+                    $period,
+                    (int) $pkgId,
+                    $dueDate,
+                    null // null for CLI
+                );
+                $totalCreated += $result['created'];
+                $totalSkipped += $result['skipped'];
+                $totalValue += $result['total_value'];
+            }
+
+            $this->info("Selesai! Dibuat: {$totalCreated}, Dilewati: {$totalSkipped}, Total: Rp " . number_format($totalValue, 0, ',', '.'));
             return self::SUCCESS;
         } catch (\Exception $e) {
             $this->error("Gagal: " . $e->getMessage());

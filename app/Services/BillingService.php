@@ -6,24 +6,67 @@ use App\Models\Account;
 use App\Models\Bill;
 use App\Models\BillPayment;
 use App\Models\PaymentPackage;
+use App\Models\PaymentRecord;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class BillingService
 {
     /**
+     * Ambil daftar rekening aktif yang berhak diterbitkan tagihan bulanan untuk paket tertentu:
+     * Hanya rekening yang pernah melakukan pembayaran awal paket tersebut sebelum periode tagihan
+     * (atau sudah pernah memiliki tagihan untuk paket tersebut pada periode sebelumnya).
+     */
+    protected function getEligibleAccountsForPackage(string $billPeriod, int $packageId, array $targetAccounts = [])
+    {
+        $accountsQuery = Account::where('status', 'AKTIF');
+
+        if (!empty($targetAccounts)) {
+            return $accountsQuery->whereIn('account_number', $targetAccounts)->get();
+        }
+
+        $periodStart = Carbon::parse($billPeriod . '-01')->startOfDay();
+
+        $paidInitialAccounts = PaymentRecord::where('package_id', $packageId)
+            ->where('status', 'paid')
+            ->where(function ($q) use ($periodStart) {
+                $q->where('paid_at', '<', $periodStart)
+                    ->orWhere(function ($q2) use ($periodStart) {
+                        $q2->whereNull('paid_at')->where('created_at', '<', $periodStart);
+                    });
+            })
+            ->pluck('account_number');
+
+        $previouslyBilledAccounts = Bill::where('package_id', $packageId)
+            ->where('bill_period', '<', $billPeriod)
+            ->pluck('account_number');
+
+        $eligibleNumbers = $paidInitialAccounts
+            ->merge($previouslyBilledAccounts)
+            ->unique()
+            ->values();
+
+        if ($eligibleNumbers->isEmpty()) {
+            return collect();
+        }
+
+        return $accountsQuery->whereIn('account_number', $eligibleNumbers)->get();
+    }
+
+    /**
      * Preview tagihan sebelum diterbitkan oleh staf bendahara.
      */
     public function previewGeneration(string $billPeriod, int $packageId, ?string $dueDate = null): array
     {
         $package = PaymentPackage::with('items')->findOrFail($packageId);
-        $accounts = Account::where('status', 'AKTIF')->get();
+        $accounts = $this->getEligibleAccountsForPackage($billPeriod, $packageId);
 
         $existingCount = Bill::where('bill_period', $billPeriod)
+            ->where('package_id', $packageId)
             ->whereIn('account_number', $accounts->pluck('account_number'))
             ->count();
 
-        $targetCount = $accounts->count() - $existingCount;
+        $targetCount = max(0, $accounts->count() - $existingCount);
         $totalEstimated = $targetCount * (float) $package->total_amount;
 
         return [
@@ -54,12 +97,7 @@ class BillingService
         array $targetAccounts = []
     ): array {
         $package = PaymentPackage::with(['items.transactionItem'])->findOrFail($packageId);
-
-        $accountsQuery = Account::where('status', 'AKTIF');
-        if (!empty($targetAccounts)) {
-            $accountsQuery->whereIn('account_number', $targetAccounts);
-        }
-        $accounts = $accountsQuery->get();
+        $accounts = $this->getEligibleAccountsForPackage($billPeriod, $packageId, $targetAccounts);
 
         $snapshot = [
             'package_id'   => $package->id,

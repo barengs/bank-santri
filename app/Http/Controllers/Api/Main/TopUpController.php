@@ -83,88 +83,90 @@ class TopUpController extends Controller
             }
         }
 
-        // Jika tidak ada bill_ids (Artinya opsi Top-Up Tabungan atau Paket Regular + Addon)
+        // Jika tidak ada bill_ids: bedakan antara Pembayaran Paket/Add-on vs Top-Up Tabungan Biasa
         return DB::transaction(function () use ($request) {
-            // Buat record top-up (audit trail frontend)
+            $ref = 'CASH-' . date('YmdHis') . rand(100, 999);
             $topUp = TopUpRequest::create([
                 'account_number'     => $request->account_number,
                 'payment_package_id' => $request->payment_package_id,
                 'amount'             => $request->amount,
                 'channel'            => 'cash',
                 'status'             => 'success',
-                'payment_ref'        => 'CASH-' . date('YmdHis') . rand(100, 999),
+                'payment_ref'        => $ref,
                 'verified_by'        => auth('api')->id(),
                 'verified_at'        => now(),
                 'notes'              => $request->notes,
             ]);
 
-            // Step 1: Catat transaksi perbankan & Jurnal COA (WAJIB SUKSES)
-            $transaction = app(\App\Services\AccountingService::class)->recordTransaction(
-                'TOPUP-CASH',
-                $request->amount,
-                null,
-                $request->account_number,
-                $request->notes ?? 'Top-up tunai via kasir',
-                'cash',
-                ['reference_number' => $topUp->payment_ref]
-            );
+            $processedAddons = [];
+            $allocatedAmount = 0.0;
 
-            // Step 2: Pemicu otomatis pembayaran paket (OPSIONAL - tidak rollback top-up jika gagal)
-            $paymentWarning = null;
             if ($request->payment_package_id) {
-                try {
-                    app(\App\Services\PaymentService::class)->processPayment(
-                        $request->account_number,
-                        $request->payment_package_id,
-                        $topUp->id,
-                        "Pelunasan otomatis dari Top-Up Tunai [{$topUp->payment_ref}]"
-                    );
-                } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::warning('Top-up berhasil, tapi paket belum terbayar: ' . $e->getMessage(), [
-                        'account_number'     => $request->account_number,
-                        'payment_package_id' => $request->payment_package_id,
-                        'top_up_ref'         => $topUp->payment_ref,
-                    ]);
-                    $paymentWarning = $e->getMessage();
-                }
+                $package = \App\Models\PaymentPackage::findOrFail($request->payment_package_id);
+                $allocatedAmount += (float) $package->total_amount;
+
+                app(\App\Services\PaymentService::class)->processDirectPackagePayment(
+                    $request->account_number,
+                    (int) $request->payment_package_id,
+                    'teller',
+                    $topUp->id,
+                    $request->notes ?? "Pembayaran Paket {$package->package_name} [{$ref}]",
+                    $ref
+                );
             }
 
-            // Step 3: Proses item Add-on jika dipilih
-            $processedAddons = [];
+            // Proses item Add-on langsung ke rekening tujuan masing-masing item (tidak masuk saldo santri)
             if (!empty($request->addon_item_ids)) {
                 $addonItems = \App\Models\TransactionItem::whereIn('id', $request->addon_item_ids)
                     ->where('is_active', true)
                     ->get();
 
                 foreach ($addonItems as $addon) {
-                    try {
-                        app(\App\Services\AccountingService::class)->recordPackageItemTransaction(
-                            $addon,
-                            (float) $addon->default_amount,
-                            $request->account_number,
-                            $addon->destination_account,
-                            "Biaya Add-On: {$addon->item_name} [{$topUp->payment_ref}]",
-                            'cash',
-                            ['reference_number' => $topUp->payment_ref . '-ADD' . $addon->id]
-                        );
-                        $processedAddons[] = [
-                            'id'     => $addon->id,
-                            'name'   => $addon->item_name,
-                            'amount' => (float) $addon->default_amount,
-                        ];
-                    } catch (\Exception $e) {
-                        \Illuminate\Support\Facades\Log::warning("Gagal memproses add-on {$addon->item_name}: " . $e->getMessage());
-                    }
+                    $addonAmt = (float) $addon->default_amount;
+                    $allocatedAmount += $addonAmt;
+                    app(\App\Services\AccountingService::class)->recordPackageItemTransaction(
+                        $addon,
+                        $addonAmt,
+                        null,
+                        $addon->destination_account,
+                        "Biaya Add-On: {$addon->item_name} [{$ref}]",
+                        'cash',
+                        ['reference_number' => $ref . '-ADD' . $addon->id]
+                    );
+                    $processedAddons[] = [
+                        'id'     => $addon->id,
+                        'name'   => $addon->item_name,
+                        'amount' => $addonAmt,
+                    ];
                 }
             }
 
+            // Hanya jika tidak memilih paket/add-on (top-up murni), atau ada kelebihan setoran di atas total paket+addon,
+            // baru dikreditkan ke saldo rekening santri.
+            $remainingToTabungan = (!$request->payment_package_id && empty($request->addon_item_ids))
+                ? (float) $request->amount
+                : max(0.0, (float) $request->amount - $allocatedAmount);
+
+            if ($remainingToTabungan > 0) {
+                app(\App\Services\AccountingService::class)->recordTransaction(
+                    'TOPUP-CASH',
+                    $remainingToTabungan,
+                    null,
+                    $request->account_number,
+                    $request->notes ?? ($allocatedAmount > 0 ? "Kelebihan pembayaran paket masuk tabungan [{$ref}]" : 'Top-up tunai via kasir'),
+                    'cash',
+                    ['reference_number' => $allocatedAmount > 0 ? ($ref . '-SAV') : $ref]
+                );
+            }
+
             return response()->json([
-                'status'          => 'success',
-                'message'         => 'Top-up tunai berhasil.' . ($paymentWarning ? ' Catatan: ' . $paymentWarning : ($request->payment_package_id ? ' Pembayaran paket diproses.' : '')),
-                'data'            => array_merge($topUp->toArray(), [
+                'status'  => 'success',
+                'message' => $request->payment_package_id
+                    ? 'Pembayaran paket berhasil diproses ke rekening tujuan.'
+                    : 'Top-up tunai berhasil.',
+                'data'    => array_merge($topUp->toArray(), [
                     'addons' => $processedAddons,
                 ]),
-                'payment_warning' => $paymentWarning,
             ], 201);
         });
     }
@@ -240,37 +242,23 @@ class TopUpController extends Controller
             ]);
 
             try {
-                // Catat transaksi perbankan & Jurnal COA
-                app(\App\Services\AccountingService::class)->recordTransaction(
-                    'TOPUP-TRF', // Make sure this code exists in transaction_types
-                    $topUp->amount,
-                    null,
-                    $topUp->account_number,
-                    $topUp->notes ?? 'Top-up transfer bank terverifikasi',
-                    'bank_transfer',
-                    ['reference_number' => $topUp->payment_ref]
-                );
+                $allocatedAmount = 0.0;
 
-                // Pemicu otomatis pembayaran paket jika ada
-                $paymentWarning = null;
                 if ($topUp->payment_package_id) {
-                    try {
-                        app(\App\Services\PaymentService::class)->processPayment(
-                            $topUp->account_number,
-                            $topUp->payment_package_id,
-                            $topUp->id,
-                            "Pelunasan otomatis dari Bank Transfer [{$topUp->payment_ref}]"
-                        );
-                    } catch (\Exception $e) {
-                        // Log warning saja — top-up tabungan berhasil, tapi paket tidak terbayar
-                        \Illuminate\Support\Facades\Log::warning('Verifikasi transfer berhasil, tapi pelunasan paket gagal: ' . $e->getMessage(), [
-                            'top_up_id' => $topUp->id,
-                        ]);
-                        $paymentWarning = $e->getMessage();
-                    }
+                    $package = \App\Models\PaymentPackage::findOrFail($topUp->payment_package_id);
+                    $allocatedAmount += (float) $package->total_amount;
+
+                    app(\App\Services\PaymentService::class)->processDirectPackagePayment(
+                        $topUp->account_number,
+                        (int) $topUp->payment_package_id,
+                        'bank_transfer',
+                        $topUp->id,
+                        $topUp->notes ?? "Pelunasan Paket {$package->package_name} via Transfer [{$topUp->payment_ref}]",
+                        $topUp->payment_ref
+                    );
                 }
 
-                // Proses item Add-on jika ada
+                // Proses item Add-on langsung ke rekening tujuan masing-masing item
                 $processedAddons = [];
                 if (!empty($topUp->addon_item_ids) && is_array($topUp->addon_item_ids)) {
                     $addonItems = \App\Models\TransactionItem::whereIn('id', $topUp->addon_item_ids)
@@ -278,33 +266,49 @@ class TopUpController extends Controller
                         ->get();
 
                     foreach ($addonItems as $addon) {
-                        try {
-                            app(\App\Services\AccountingService::class)->recordPackageItemTransaction(
-                                $addon,
-                                (float) $addon->default_amount,
-                                $topUp->account_number,
-                                $addon->destination_account,
-                                "Biaya Add-On: {$addon->item_name} [{$topUp->payment_ref}]",
-                                'bank_transfer',
-                                ['reference_number' => $topUp->payment_ref . '-ADD' . $addon->id]
-                            );
-                            $processedAddons[] = [
-                                'id'     => $addon->id,
-                                'name'   => $addon->item_name,
-                                'amount' => (float) $addon->default_amount,
-                            ];
-                        } catch (\Exception $e) {
-                            \Illuminate\Support\Facades\Log::warning("Gagal memproses add-on transfer {$addon->item_name}: " . $e->getMessage());
-                        }
+                        $addonAmt = (float) $addon->default_amount;
+                        $allocatedAmount += $addonAmt;
+                        app(\App\Services\AccountingService::class)->recordPackageItemTransaction(
+                            $addon,
+                            $addonAmt,
+                            null,
+                            $addon->destination_account,
+                            "Biaya Add-On: {$addon->item_name} [{$topUp->payment_ref}]",
+                            'bank_transfer',
+                            ['reference_number' => $topUp->payment_ref . '-ADD' . $addon->id]
+                        );
+                        $processedAddons[] = [
+                            'id'     => $addon->id,
+                            'name'   => $addon->item_name,
+                            'amount' => $addonAmt,
+                        ];
                     }
                 }
 
+                // Hanya sisa dana (atau top-up murni tanpa paket/add-on) yang masuk ke saldo rekening santri
+                $remainingToTabungan = (!$topUp->payment_package_id && empty($topUp->addon_item_ids))
+                    ? (float) $topUp->amount
+                    : max(0.0, (float) $topUp->amount - $allocatedAmount);
+
+                if ($remainingToTabungan > 0) {
+                    app(\App\Services\AccountingService::class)->recordTransaction(
+                        'TOPUP-TRF',
+                        $remainingToTabungan,
+                        null,
+                        $topUp->account_number,
+                        $topUp->notes ?? ($allocatedAmount > 0 ? "Kelebihan transfer paket masuk tabungan [{$topUp->payment_ref}]" : 'Top-up transfer bank terverifikasi'),
+                        'bank_transfer',
+                        ['reference_number' => $allocatedAmount > 0 ? ($topUp->payment_ref . '-SAV') : $topUp->payment_ref]
+                    );
+                }
+
                 return response()->json([
-                    'status'          => 'success',
-                    'message'         => 'Top-up berhasil diverifikasi.' . ($paymentWarning ? " Catatan: {$paymentWarning}" : ($topUp->payment_package_id ? " Pembayaran paket diproses." : "")),
-                    'data'            => $topUp,
-                    'addons'          => $processedAddons,
-                    'payment_warning' => $paymentWarning,
+                    'status'  => 'success',
+                    'message' => $topUp->payment_package_id
+                        ? 'Verifikasi transfer dan pembayaran paket ke rekening tujuan berhasil.'
+                        : 'Top-up transfer berhasil diverifikasi.',
+                    'data'    => $topUp,
+                    'addons'  => $processedAddons,
                 ]);
 
             } catch (\Exception $e) {

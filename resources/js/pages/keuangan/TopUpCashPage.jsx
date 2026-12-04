@@ -311,7 +311,11 @@ const TopUpCashPage = () => {
                     ? `${packageName} + Add-On: ${addonNames.join(', ')}`
                     : packageName;
 
-                toast.success('Pembayaran paket berhasil diproses!');
+                if (res?.payment_warning) {
+                    toast.warning(res.payment_warning);
+                } else {
+                    toast.success('Pembayaran paket berhasil diproses!');
+                }
                 setReceiptData({
                     payment_ref: res.data?.payment_ref || res.data?.reference_number || 'REF-' + Date.now(),
                     created_at: new Date().toISOString(),
