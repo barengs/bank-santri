@@ -10,8 +10,20 @@ export const transactionApi = baseApi.injectEndpoints({
             providesTags: ['Transaction'],
         }),
         getAccountTransactions: builder.query({
-            query: (accountNumber) => `/main/account/${accountNumber}/transactions`,
-            providesTags: (result, error, arg) => [{ type: 'Transaction', id: `account-${arg}` }],
+            query: (arg) => {
+                if (typeof arg === 'string') {
+                    return `/main/account/${arg}/transactions`;
+                }
+                const { accountNumber, ...params } = arg || {};
+                return {
+                    url: `/main/account/${accountNumber}/transactions`,
+                    params,
+                };
+            },
+            providesTags: (result, error, arg) => {
+                const acc = typeof arg === 'string' ? arg : arg?.accountNumber;
+                return [{ type: 'Transaction', id: `account-${acc}` }];
+            },
         }),
         cashDeposit: builder.mutation({
             query: (data) => ({

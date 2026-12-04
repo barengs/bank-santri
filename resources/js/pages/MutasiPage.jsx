@@ -43,6 +43,7 @@ const MutasiPage = () => {
     const handleSearch = (e) => {
         e.preventDefault();
         if (searchQuery.trim().length >= 4) {
+            setPage(1);
             setAccountNumber(searchQuery.trim());
             fetchAccount(searchQuery.trim());
         }
