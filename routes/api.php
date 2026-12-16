@@ -81,7 +81,7 @@ Route::group(['prefix' => 'main', 'middleware' => ['autoprovision', 'auth:api']]
     Route::get('account/smpt-search', [AccountController::class, 'smptSearch']);
     Route::post('account/instansi', [AccountController::class, 'storeInstansi']);
     Route::get('account/{accountNumber}/photo', [AccountController::class, 'photo']);
-    Route::get('account/{accountNumber}/rekening-koran/print', [AccountController::class, 'printRekeningKoran']);
+    Route::get('account/{accountNumber}/rekening-koran', [AccountController::class, 'getRekeningKoranData']);
     Route::apiResource('account', AccountController::class);
 
     // Transaksi

@@ -136,7 +136,7 @@ const MutasiPage = () => {
                 <RekeningKoranModal 
                     isOpen={isKoranOpen}
                     onClose={() => setIsKoranOpen(false)}
-                    accountNumber={accountNumber}
+                    accountNumber={account?.account_number || accountNumber}
                     customerName={account?.customer_name}
                 />
 

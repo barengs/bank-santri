@@ -697,3 +697,308 @@ export const printAccountBalancesPdf = (accounts, summary, filterInfo = {}) => {
     const timestamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
     doc.save(`Laporan_Saldo_Terkini_Rekening_${timestamp}.pdf`);
 };
+
+/**
+ * 7. REKENING KORAN (DETAIL MUTASI / REKAP HARIAN) PDF - CLIENT SIDE
+ */
+export const printRekeningKoranPdf = (data) => {
+    const doc = new jsPDF('portrait', 'mm', 'a4');
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+
+    const account = data?.account || {};
+    const isInstansi = Number(account.customer_id || 0) === 0;
+    const isDaily = data?.mode === 'daily';
+
+    const formatTimestamp = (val) => {
+        if (!val) return '-';
+        const d = new Date(String(val).replace(' ', 'T'));
+        if (Number.isNaN(d.getTime())) return String(val);
+        return (
+            d.toLocaleDateString('id-ID', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+            }) +
+            ' ' +
+            d.toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit',
+            })
+        );
+    };
+
+    const formatDateShort = (val) => {
+        if (!val) return '-';
+        const d = new Date(`${val}T00:00:00`);
+        if (Number.isNaN(d.getTime())) return String(val);
+        return d.toLocaleDateString('id-ID', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+        });
+    };
+
+    // Header Dokumen
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(30, 58, 138);
+    doc.text('BANK SANTRI', 14, 18);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Sistem Perbankan & Layanan Keuangan Santri Pesantren', 14, 23);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(15, 23, 42);
+    doc.text('REKENING KORAN', pageWidth - 14, 17, { align: 'right' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(data?.period_label || 'Seluruh Mutasi', pageWidth - 14, 22.5, { align: 'right' });
+
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(`Tanggal Cetak: ${data?.generated_at || '-'}`, pageWidth - 14, 27, { align: 'right' });
+
+    doc.setDrawColor(30, 58, 138);
+    doc.setLineWidth(0.7);
+    doc.line(14, 30.5, pageWidth - 14, 30.5);
+
+    // Info Rekening
+    const akadText = String(account.akad_type || 'Wadiah');
+    const akadLabel = akadText.charAt(0).toUpperCase() + akadText.slice(1);
+
+    autoTable(doc, {
+        startY: 34,
+        body: [
+            [
+                isInstansi ? 'No. Rekening' : 'No. Rekening / NIS',
+                account.account_number || '-',
+                'Produk Tabungan',
+                account.product_name || 'Tabungan Santri',
+            ],
+            [
+                isInstansi ? 'Nama Instansi' : 'Nama Nasabah',
+                account.customer_name || '-',
+                'Akad Syariah',
+                akadLabel,
+            ],
+            [
+                'Status Rekening',
+                account.status || 'AKTIF',
+                'Jumlah Mutasi',
+                `${Number(data?.total_count || 0).toLocaleString('id-ID')} transaksi`,
+            ],
+        ],
+        theme: 'grid',
+        styles: { fontSize: 8, cellPadding: 2.2, textColor: [15, 23, 42], fillColor: [248, 250, 252] },
+        columnStyles: {
+            0: { cellWidth: 32, textColor: [100, 116, 139], fontStyle: 'normal' },
+            1: { cellWidth: 60, fontStyle: 'bold' },
+            2: { cellWidth: 32, textColor: [100, 116, 139], fontStyle: 'normal' },
+            3: { cellWidth: 'auto', fontStyle: 'bold' },
+        },
+        margin: { left: 14, right: 14 },
+    });
+
+    let cursorY = (doc.lastAutoTable?.finalY || 56) + 5;
+
+    if (isDaily) {
+        doc.setFillColor(239, 246, 255);
+        doc.setDrawColor(191, 219, 254);
+        doc.rect(14, cursorY, pageWidth - 28, 10, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(30, 58, 138);
+        doc.text(
+            `Mode Rekapitulasi Harian: Menampilkan ringkasan per tanggal untuk ${Number(data?.total_count || 0).toLocaleString('id-ID')} transaksi.`,
+            17,
+            cursorY + 6.2
+        );
+        cursorY += 13;
+    }
+
+    const openingBalance = Number(data?.opening_balance || 0);
+    const totalDebit = Number(data?.total_debit || 0);
+    const totalCredit = Number(data?.total_credit || 0);
+    const closingBalance = Number(data?.closing_balance ?? openingBalance);
+
+    if (isDaily) {
+        const dailyRows = Array.isArray(data?.daily_summaries) ? data.daily_summaries : [];
+        const bodyRows = [
+            [
+                { content: '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: [238, 242, 255] } },
+                { content: 'SALDO AWAL PERIODE', colSpan: 2, styles: { fontStyle: 'bold', fillColor: [238, 242, 255] } },
+                { content: '-', styles: { halign: 'right', fillColor: [238, 242, 255] } },
+                { content: '-', styles: { halign: 'right', fillColor: [238, 242, 255] } },
+                { content: formatIDR(openingBalance), styles: { halign: 'right', fontStyle: 'bold', fillColor: [238, 242, 255] } },
+            ],
+            ...(dailyRows.length > 0
+                ? dailyRows.map((day, idx) => [
+                      idx + 1,
+                      formatDateShort(day.movement_date),
+                      `${Number(day.tx_count || 0).toLocaleString('id-ID')} trx`,
+                      Number(day.total_debit) > 0 ? formatIDR(day.total_debit) : '-',
+                      Number(day.total_credit) > 0 ? formatIDR(day.total_credit) : '-',
+                      formatIDR(day.closing_balance),
+                  ])
+                : [
+                      [
+                          {
+                              content: 'Tidak ada catatan transaksi pada rentang waktu yang dipilih.',
+                              colSpan: 6,
+                              styles: { halign: 'center', textColor: [148, 163, 184], cellPadding: 6 },
+                          },
+                      ],
+                  ]),
+        ];
+
+        autoTable(doc, {
+            startY: cursorY,
+            head: [['No', 'Tanggal', 'Jml Transaksi', 'Total Debit (Keluar)', 'Total Kredit (Masuk)', 'Saldo Akhir Harian']],
+            body: bodyRows,
+            theme: 'grid',
+            headStyles: { fillColor: [30, 58, 138], textColor: 255, fontSize: 7.5, fontStyle: 'bold' },
+            styles: { fontSize: 7.5, cellPadding: 2.2, textColor: [30, 41, 59] },
+            alternateRowStyles: { fillColor: [248, 250, 252] },
+            columnStyles: {
+                0: { halign: 'center', cellWidth: 10 },
+                1: { cellWidth: 32 },
+                2: { halign: 'center', cellWidth: 26 },
+                3: { halign: 'right', textColor: [220, 38, 38] },
+                4: { halign: 'right', textColor: [22, 163, 74] },
+                5: { halign: 'right', fontStyle: 'bold' },
+            },
+            margin: { left: 14, right: 14, bottom: 18 },
+        });
+    } else {
+        const movements = Array.isArray(data?.movements) ? data.movements : [];
+        let running = openingBalance;
+
+        const detailRows = movements.map((m, idx) => {
+            const isCredit = m.type === 'credit';
+            const amt = Number(m.amount || 0);
+            const debitAmt = isCredit ? 0 : amt;
+            const creditAmt = isCredit ? amt : 0;
+            running = m.balance_after !== null && m.balance_after !== undefined
+                ? Number(m.balance_after)
+                : running + creditAmt - debitAmt;
+
+            return [
+                idx + 1,
+                formatTimestamp(m.created_at),
+                m.reference_number || '-',
+                m.description || '-',
+                debitAmt > 0 ? formatIDR(debitAmt) : '-',
+                creditAmt > 0 ? formatIDR(creditAmt) : '-',
+                formatIDR(running),
+            ];
+        });
+
+        const bodyRows = [
+            [
+                { content: '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: [238, 242, 255] } },
+                { content: 'SALDO AWAL', colSpan: 3, styles: { fontStyle: 'bold', fillColor: [238, 242, 255] } },
+                { content: '-', styles: { halign: 'right', fillColor: [238, 242, 255] } },
+                { content: '-', styles: { halign: 'right', fillColor: [238, 242, 255] } },
+                { content: formatIDR(openingBalance), styles: { halign: 'right', fontStyle: 'bold', fillColor: [238, 242, 255] } },
+            ],
+            ...(detailRows.length > 0
+                ? detailRows
+                : [
+                      [
+                          {
+                              content: 'Tidak ada catatan transaksi pada rentang waktu yang dipilih.',
+                              colSpan: 7,
+                              styles: { halign: 'center', textColor: [148, 163, 184], cellPadding: 6 },
+                          },
+                      ],
+                  ]),
+        ];
+
+        autoTable(doc, {
+            startY: cursorY,
+            head: [['No', 'Waktu', 'No. Referensi', 'Keterangan', 'Debit (Keluar)', 'Kredit (Masuk)', 'Saldo']],
+            body: bodyRows,
+            theme: 'grid',
+            headStyles: { fillColor: [30, 58, 138], textColor: 255, fontSize: 7.2, fontStyle: 'bold' },
+            styles: { fontSize: 7, cellPadding: 2, textColor: [30, 41, 59], overflow: 'linebreak' },
+            alternateRowStyles: { fillColor: [248, 250, 252] },
+            columnStyles: {
+                0: { halign: 'center', cellWidth: 9 },
+                1: { cellWidth: 25 },
+                2: { cellWidth: 26 },
+                3: { cellWidth: 'auto' },
+                4: { halign: 'right', cellWidth: 25, textColor: [220, 38, 38] },
+                5: { halign: 'right', cellWidth: 25, textColor: [22, 163, 74] },
+                6: { halign: 'right', cellWidth: 27, fontStyle: 'bold' },
+            },
+            margin: { left: 14, right: 14, bottom: 18 },
+        });
+    }
+
+    // Ringkasan Mutasi
+    const summaryY = (doc.lastAutoTable?.finalY || cursorY + 20) + 6;
+    autoTable(doc, {
+        startY: summaryY,
+        head: [['Saldo Awal', 'Total Kredit (Masuk)', 'Total Debit (Keluar)', 'Saldo Akhir']],
+        body: [[
+            formatIDR(openingBalance),
+            formatIDR(totalCredit),
+            formatIDR(totalDebit),
+            formatIDR(closingBalance),
+        ]],
+        theme: 'grid',
+        headStyles: { fillColor: [241, 245, 249], textColor: [51, 65, 85], fontSize: 7.5, halign: 'center' },
+        bodyStyles: { fontSize: 8.5, fontStyle: 'bold', halign: 'center', textColor: [15, 23, 42] },
+        columnStyles: {
+            1: { textColor: [22, 163, 74] },
+            2: { textColor: [220, 38, 38] },
+            3: { fillColor: [240, 253, 244], textColor: [22, 101, 52] },
+        },
+        margin: { left: 14, right: 14, bottom: 18 },
+    });
+
+    // Blok Tanda Tangan
+    let sigY = (doc.lastAutoTable?.finalY || summaryY + 20) + 12;
+    if (sigY > pageHeight - 45) {
+        doc.addPage();
+        sigY = 25;
+    }
+
+    const leftCenter = pageWidth * 0.27;
+    const rightCenter = pageWidth * 0.73;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(30, 41, 59);
+    doc.text('Mengetahui,', leftCenter, sigY, { align: 'center' });
+    doc.text('Pemegang Rekening,', rightCenter, sigY, { align: 'center' });
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Customer Service / Teller', leftCenter, sigY + 4.5, { align: 'center' });
+    doc.text(
+        isInstansi ? 'Penanggung Jawab Instansi' : 'Santri / Wali Santri',
+        rightCenter,
+        sigY + 4.5,
+        { align: 'center' }
+    );
+
+    doc.text('Petugas Bank Santri', leftCenter, sigY + 24, { align: 'center' });
+    doc.text(account.customer_name || '-', rightCenter, sigY + 24, { align: 'center' });
+
+    doc.setDrawColor(100, 116, 139);
+    doc.setLineWidth(0.3);
+    doc.line(leftCenter - 26, sigY + 25.5, leftCenter + 26, sigY + 25.5);
+    doc.line(rightCenter - 30, sigY + 25.5, rightCenter + 30, sigY + 25.5);
+
+    generatePageNumbers(doc);
+
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+    const safeAcc = String(account.account_number || 'rekening').replace(/[^a-zA-Z0-9_-]/g, '');
+    doc.save(`Rekening_Koran_${safeAcc}_${timestamp}.pdf`);
+};

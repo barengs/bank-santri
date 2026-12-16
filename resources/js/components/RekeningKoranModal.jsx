@@ -1,39 +1,67 @@
 import React, { useState } from 'react';
-import { X, Printer, Calendar, FileText } from 'lucide-react';
+import { X, Printer, FileText, Loader2 } from 'lucide-react';
+import { toast } from 'react-toastify';
+import { useLazyGetRekeningKoranDataQuery } from '../store/accountApi';
+import { printRekeningKoranPdf } from '../utils/reportPdf';
 
 const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) => {
-    if (!isOpen) return null;
-
     const [filterType, setFilterType] = useState('month'); // 'month' | 'date_range'
+    const [reportMode, setReportMode] = useState('detail'); // 'detail' | 'daily'
     const now = new Date();
     const [selectedMonth, setSelectedMonth] = useState((now.getMonth() + 1).toString());
     const [selectedYear, setSelectedYear] = useState(now.getFullYear().toString());
 
     // Default 30 hari terakhir untuk date range
-    const [startDate, setStartDate] = useState(
-        new Date(now.setDate(now.getDate() - 30)).toISOString().split('T')[0]
-    );
-    const [endDate, setEndDate] = useState(
-        new Date().toISOString().split('T')[0]
-    );
+    const [startDate, setStartDate] = useState(() => {
+        const d = new Date();
+        d.setDate(d.getDate() - 30);
+        return d.toISOString().split('T')[0];
+    });
+    const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
+    const [isGenerating, setIsGenerating] = useState(false);
 
-    const handlePrint = (e) => {
+    const [fetchRekeningKoranData] = useLazyGetRekeningKoranDataQuery();
+
+    if (!isOpen) return null;
+
+    const handlePrint = async (e) => {
         e.preventDefault();
-        const token = localStorage.getItem('token');
-        const params = new URLSearchParams();
-        if (token) params.append('token', token);
-
-        if (filterType === 'month') {
-            params.append('month', selectedMonth);
-            params.append('year', selectedYear);
-        } else {
-            params.append('start_date', startDate);
-            params.append('end_date', endDate);
+        if (!accountNumber) {
+            toast.error('Nomor rekening tidak ditemukan.');
+            return;
         }
 
-        const url = `/api/main/account/${accountNumber}/rekening-koran/print?${params.toString()}`;
-        window.open(url, '_blank');
-        onClose();
+        const params = { mode: reportMode };
+        if (filterType === 'month') {
+            params.month = selectedMonth;
+            params.year = selectedYear;
+        } else {
+            params.start_date = startDate;
+            params.end_date = endDate;
+        }
+
+        setIsGenerating(true);
+        try {
+            const res = await fetchRekeningKoranData({ accountNumber, ...params }).unwrap();
+            const payload = res?.data;
+            if (!payload) {
+                toast.error('Data rekening koran kosong atau tidak valid.');
+                return;
+            }
+
+            printRekeningKoranPdf(payload);
+
+            if (payload.auto_switched_to_daily) {
+                toast.info('Mutasi melebihi 10.000 baris, otomatis diringkas ke Rekap Harian.');
+            } else {
+                toast.success('Rekening koran PDF berhasil dibuat.');
+            }
+            onClose();
+        } catch (err) {
+            toast.error(err?.data?.message || 'Gagal mengambil data rekening koran.');
+        } finally {
+            setIsGenerating(false);
+        }
     };
 
     const months = [
@@ -175,9 +203,40 @@ const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) =>
                         </div>
                     )}
 
+                    {/* Mode Tampilan Rekening Koran */}
+                    <div>
+                        <label className="block text-xs font-semibold text-gray-700 mb-2">
+                            Format Laporan
+                        </label>
+                        <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-md">
+                            <button
+                                type="button"
+                                onClick={() => setReportMode('detail')}
+                                className={`py-1.5 text-xs font-semibold rounded transition-colors ${
+                                    reportMode === 'detail'
+                                        ? 'bg-white text-blue-700 shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                Rincian Transaksi
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setReportMode('daily')}
+                                className={`py-1.5 text-xs font-semibold rounded transition-colors ${
+                                    reportMode === 'daily'
+                                        ? 'bg-white text-blue-700 shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                Rekap Harian
+                            </button>
+                        </div>
+                    </div>
+
                     <div className="p-3 bg-blue-50/60 border border-blue-100 rounded-md">
                         <p className="text-[11px] text-blue-800 leading-relaxed">
-                            Rekening koran memuat saldo awal periode, seluruh rincian debit/kredit, saldo akhir, serta pengesahan teller.
+                            PDF dibuat langsung di browser Anda menggunakan data resmi pembukuan Bank Santri (memuat saldo awal, mutasi debit/kredit, saldo akhir, dan pengesahan).
                         </p>
                     </div>
 
@@ -186,16 +245,27 @@ const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) =>
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-3.5 py-1.5 border border-gray-300 rounded-md text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                            disabled={isGenerating}
+                            className="px-3.5 py-1.5 border border-gray-300 rounded-md text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
-                            className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+                            disabled={isGenerating}
+                            className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-60"
                         >
-                            <Printer className="w-3.5 h-3.5" />
-                            Cetak PDF
+                            {isGenerating ? (
+                                <>
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    Membuat PDF...
+                                </>
+                            ) : (
+                                <>
+                                    <Printer className="w-3.5 h-3.5" />
+                                    Cetak PDF
+                                </>
+                            )}
                         </button>
                     </div>
                 </form>

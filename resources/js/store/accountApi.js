@@ -16,6 +16,12 @@ export const accountApi = baseApi.injectEndpoints({
             query: (accountNumber) => `/main/account/${accountNumber}`,
             providesTags: (result, error, arg) => [{ type: 'Account', id: arg }],
         }),
+        getRekeningKoranData: builder.query({
+            query: ({ accountNumber, ...params }) => ({
+                url: `/main/account/${encodeURIComponent(accountNumber)}/rekening-koran`,
+                params,
+            }),
+        }),
         createAccount: builder.mutation({
             query: (data) => ({
                 url: '/main/account',
@@ -57,6 +63,7 @@ export const {
     useGetAccountsQuery, 
     useGetAccountDetailQuery,
     useLazyGetAccountDetailQuery,
+    useLazyGetRekeningKoranDataQuery,
     useCreateAccountMutation,
     useCreateInstansiAccountMutation,
     useUpdateAccountMutation,

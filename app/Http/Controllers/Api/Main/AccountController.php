@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Account;
 use App\Models\Product;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -626,56 +628,179 @@ class AccountController extends Controller
     }
 
     /**
-     * Cetak Rekening Koran (Mutasi) format PDF
+     * Ambil data Rekening Koran (Mutasi) dalam format JSON untuk generate PDF di frontend.
      */
-    public function printRekeningKoran(Request $request, string $accountNumber)
+    public function getRekeningKoranData(Request $request, string $accountNumber)
     {
+        $accountNumber = trim($accountNumber);
         $account = Account::with('product')->where('account_number', $accountNumber)->firstOrFail();
-        
+
         $startDate = $request->get('start_date');
         $endDate   = $request->get('end_date');
         $month     = $request->get('month');
         $year      = $request->get('year');
 
-        $query = \App\Models\AccountMovement::where('account_number', $accountNumber)
-            ->with('transaction');
+        $bulanIndo = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
 
         if ($startDate && $endDate) {
-            $query->whereDate('created_at', '>=', $startDate)
-                  ->whereDate('created_at', '<=', $endDate);
+            $periodStart = Carbon::parse($startDate)->startOfDay();
+            $periodEnd   = Carbon::parse($endDate)->endOfDay();
+            if ($periodEnd->lt($periodStart)) {
+                [$periodStart, $periodEnd] = [$periodEnd->copy()->startOfDay(), $periodStart->copy()->endOfDay()];
+            }
+            $periodLabel = 'Periode: ' . $periodStart->format('d/m/Y') . ' s/d ' . $periodEnd->format('d/m/Y');
         } elseif ($month && $year) {
-            $query->whereMonth('created_at', $month)
-                  ->whereYear('created_at', $year);
+            $mInt = max(1, min(12, (int) $month));
+            $yInt = (int) $year;
+            $periodStart = Carbon::create($yInt, $mInt, 1)->startOfMonth();
+            $periodEnd   = $periodStart->copy()->endOfMonth();
+            $periodLabel = 'Periode: Bulan ' . ($bulanIndo[$mInt] ?? $mInt) . ' ' . $yInt;
         } else {
-            // Default 1 bulan terakhir jika tidak ada filter
-            $startDate = now()->subMonth()->format('Y-m-d');
-            $endDate = now()->format('Y-m-d');
-            $query->whereDate('created_at', '>=', $startDate)
-                  ->whereDate('created_at', '<=', $endDate);
+            $periodStart = now()->subMonth()->startOfDay();
+            $periodEnd   = now()->endOfDay();
+            $periodLabel = 'Periode: ' . $periodStart->format('d/m/Y') . ' s/d ' . $periodEnd->format('d/m/Y');
         }
 
-        $movements = $query->orderBy('created_at', 'asc')->get();
-
-        // Hitung Saldo Awal (sebelum record mutasi pertama pada periode yang dipilih)
-        $firstMovementDate = $startDate ?? ($month ? "$year-$month-01" : now()->subMonth()->format('Y-m-d'));
-        
-        // Asumsi AccountMovement menyimpan balance_after yang akurat,
-        // saldo awal = balance_after transaksi sebelumnya
-        $previousMovement = \App\Models\AccountMovement::where('account_number', $accountNumber)
-            ->whereDate('created_at', '<', $firstMovementDate)
-            ->orderBy('created_at', 'desc')
+        // Hitung Saldo Awal sebelum awal periode menggunakan range timestamp agar memakai index (account_number, created_at)
+        $previousMovement = DB::table('account_movements')
+            ->select('balance_after')
+            ->where('account_number', $accountNumber)
+            ->where('created_at', '<', $periodStart->toDateTimeString())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->first();
 
-        $openingBalance = $previousMovement ? $previousMovement->balance_after : 0;
+        $openingBalance = $previousMovement ? (float) $previousMovement->balance_after : 0.0;
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.rekening-koran', [
-            'account'        => $account,
-            'movements'      => $movements,
-            'openingBalance' => $openingBalance,
-            'filters'        => $request->only(['start_date', 'end_date', 'month', 'year']),
-            'generated_at'   => now()->format('d M Y H:i:s'),
-        ])->setPaper('a4', 'portrait');
+        // Agregat periode di SQL (ringan & 100% akurat untuk berapapun jumlah transaksi)
+        $aggregate = DB::table('account_movements')
+            ->where('account_number', $accountNumber)
+            ->whereBetween('created_at', [$periodStart->toDateTimeString(), $periodEnd->toDateTimeString()])
+            ->selectRaw("
+                COUNT(*) as total_count,
+                COALESCE(SUM(CASE WHEN type = 'debit' THEN amount ELSE 0 END), 0) as total_debit,
+                COALESCE(SUM(CASE WHEN type = 'credit' THEN amount ELSE 0 END), 0) as total_credit
+            ")
+            ->first();
 
-        return $pdf->download('Rekening_Koran_' . $accountNumber . '_' . now()->format('YmdHis') . '.pdf');
+        $totalCount  = (int) ($aggregate->total_count ?? 0);
+        $totalDebit  = (float) ($aggregate->total_debit ?? 0);
+        $totalCredit = (float) ($aggregate->total_credit ?? 0);
+
+        $lastInPeriod = DB::table('account_movements')
+            ->select('balance_after')
+            ->where('account_number', $accountNumber)
+            ->whereBetween('created_at', [$periodStart->toDateTimeString(), $periodEnd->toDateTimeString()])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $closingBalance = $lastInPeriod
+            ? (float) $lastInPeriod->balance_after
+            : $openingBalance;
+
+        // Untuk periode yang sangat masif (> 10.000 baris), otomatis ringkas ke harian agar respons JSON tetap ringan
+        $maxDetailRows       = 10000;
+        $requestedMode       = $request->get('mode', 'detail') === 'daily' ? 'daily' : 'detail';
+        $autoSwitchedToDaily = ($requestedMode === 'detail' && $totalCount > $maxDetailRows);
+        $effectiveMode       = ($requestedMode === 'daily' || $autoSwitchedToDaily) ? 'daily' : 'detail';
+
+        $movements      = [];
+        $dailySummaries = [];
+
+        if ($totalCount > 0 && $effectiveMode === 'detail') {
+            $movements = DB::table('account_movements as am')
+                ->leftJoin('transactions as t', 'am.transaction_id', '=', 't.id')
+                ->where('am.account_number', $accountNumber)
+                ->whereBetween('am.created_at', [$periodStart->toDateTimeString(), $periodEnd->toDateTimeString()])
+                ->select([
+                    'am.id',
+                    'am.created_at',
+                    'am.type',
+                    'am.amount',
+                    'am.balance_after',
+                    'am.description',
+                    't.reference_number',
+                ])
+                ->orderBy('am.created_at', 'asc')
+                ->orderBy('am.id', 'asc')
+                ->get()
+                ->map(fn ($m) => [
+                    'id'               => (int) $m->id,
+                    'created_at'       => $m->created_at,
+                    'type'             => $m->type,
+                    'amount'           => (float) $m->amount,
+                    'balance_after'    => $m->balance_after !== null ? (float) $m->balance_after : null,
+                    'description'      => $m->description,
+                    'reference_number' => $m->reference_number,
+                ])
+                ->values();
+        } elseif ($totalCount > 0 && $effectiveMode === 'daily') {
+            $dailyRows = DB::table('account_movements as am')
+                ->where('am.account_number', $accountNumber)
+                ->whereBetween('am.created_at', [$periodStart->toDateTimeString(), $periodEnd->toDateTimeString()])
+                ->selectRaw("
+                    DATE(am.created_at) as movement_date,
+                    COUNT(*) as tx_count,
+                    COALESCE(SUM(CASE WHEN am.type = 'debit' THEN am.amount ELSE 0 END), 0) as total_debit,
+                    COALESCE(SUM(CASE WHEN am.type = 'credit' THEN am.amount ELSE 0 END), 0) as total_credit,
+                    MAX(am.id) as last_id
+                ")
+                ->groupByRaw('DATE(am.created_at)')
+                ->orderByRaw('DATE(am.created_at) ASC')
+                ->get();
+
+            $lastIds = $dailyRows->pluck('last_id')->filter()->values()->all();
+            $closingById = ! empty($lastIds)
+                ? DB::table('account_movements')->whereIn('id', $lastIds)->pluck('balance_after', 'id')
+                : collect();
+
+            $running = $openingBalance;
+            $dailySummaries = $dailyRows->map(function ($row) use ($closingById, &$running) {
+                $debit = (float) $row->total_debit;
+                $credit = (float) $row->total_credit;
+                $closing = $closingById->has($row->last_id)
+                    ? (float) $closingById->get($row->last_id)
+                    : ($running + $credit - $debit);
+                $running = $closing;
+
+                return [
+                    'movement_date'   => $row->movement_date,
+                    'tx_count'        => (int) $row->tx_count,
+                    'total_debit'     => $debit,
+                    'total_credit'    => $credit,
+                    'closing_balance' => $closing,
+                ];
+            })->values();
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'account' => [
+                    'account_number' => $account->account_number,
+                    'customer_id'    => (int) $account->customer_id,
+                    'customer_name'  => $account->customer_name,
+                    'status'         => $account->status ?? 'AKTIF',
+                    'akad_type'      => $account->product?->akad_type ?? $account->akad_type ?? 'wadiah',
+                    'product_name'   => $account->product?->product_name ?? 'Tabungan Santri',
+                ],
+                'period_label'           => $periodLabel,
+                'generated_at'           => now()->format('d M Y H:i:s'),
+                'mode'                   => $effectiveMode,
+                'auto_switched_to_daily' => $autoSwitchedToDaily,
+                'total_count'            => $totalCount,
+                'opening_balance'        => $openingBalance,
+                'total_debit'            => $totalDebit,
+                'total_credit'           => $totalCredit,
+                'closing_balance'        => $closingBalance,
+                'movements'              => $movements,
+                'daily_summaries'        => $dailySummaries,
+            ],
+        ]);
     }
 }
