@@ -712,8 +712,10 @@ class AccountingReportController extends Controller
                 $txQuery = DB::table('transactions')->select('id', 'reference_number', 'description');
                 $txQuery->where(function ($q) use ($priRecords) {
                     foreach ($priRecords as $pri) {
-                        $q->orWhere('reference_number', $pri->pr_ref . '-' . $pri->package_item_id)
-                          ->orWhere('reference_number', $pri->pr_ref . '-' . $pri->pri_id);
+                        if (!empty($pri->package_item_id)) {
+                            $q->orWhere('reference_number', $pri->pr_ref . '-' . $pri->package_item_id);
+                        }
+                        $q->orWhere('reference_number', $pri->pr_ref . '-' . $pri->pri_id);
                     }
                 });
 
@@ -919,5 +921,282 @@ class AccountingReportController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->download('Laporan_Saldo_Terkini_Rekening_' . date('Ymd_His') . '.pdf');
+    }
+
+    /**
+     * Terapkan filter bersama untuk Laporan Transaksi berdasarkan jenis pembayaran & program (produk).
+     */
+    private function applyTransactionReportFilters($query, Request $request): void
+    {
+        $user = auth('api')->user();
+        $effectiveProductId = ($user && method_exists($user, 'getActiveProductId') && !$user->isGlobalProductScope())
+            ? $user->getActiveProductId()
+            : $request->get('product_id');
+
+        if (!empty($effectiveProductId)) {
+            $query->where(function ($q) use ($effectiveProductId) {
+                $q->where('src_acc.product_id', $effectiveProductId)
+                  ->orWhere('dst_acc.product_id', $effectiveProductId);
+            });
+        }
+
+        $paymentCategory = $request->get('payment_category');
+        if (!empty($paymentCategory) && $paymentCategory !== 'all') {
+            if ($paymentCategory === 'koperasi') {
+                $query->where(function ($q) {
+                    $q->where('t.channel', 'koperasi')
+                      ->orWhereIn('tt.code', ['COOP-BUY', 'COOP-MEAL'])
+                      ->orWhere('t.reference_number', 'like', 'KOP-%')
+                      ->orWhere('t.reference_number', 'like', 'DAPUR-%');
+                });
+            } elseif ($paymentCategory === 'pembayaran_paket') {
+                $query->where(function ($q) {
+                    $q->where('tt.category', 'fee')
+                      ->orWhereIn('tt.code', ['BIAYA-REG', 'BIAYA-ANNUAL', 'BIAYA-MONTHLY'])
+                      ->orWhere(function ($sub) {
+                          $sub->whereNull('t.transaction_type_id')
+                              ->where(function ($r) {
+                                  $r->where('t.reference_number', 'like', 'PAY-%')
+                                    ->orWhere('t.reference_number', 'like', 'PKG-%')
+                                    ->orWhere('t.description', 'like', 'Pembayaran %');
+                              });
+                      });
+                });
+            } elseif ($paymentCategory === 'topup') {
+                $query->where(function ($q) {
+                    $q->where('tt.category', 'topup')
+                      ->orWhereIn('tt.code', ['TOPUP-SANTRI', 'TOPUP-CASH', 'TOPUP-TRF', 'CASH-DEP'])
+                      ->orWhere('t.reference_number', 'like', 'TOPUP-%')
+                      ->orWhere('t.reference_number', 'like', 'CASH-%');
+                });
+            } elseif ($paymentCategory === 'penarikan') {
+                $query->where(function ($q) {
+                    $q->whereIn('tt.code', ['WDR-SANTRI', 'CASH-WDR'])
+                      ->orWhere('t.reference_number', 'like', 'WDR-%');
+                });
+            } elseif ($paymentCategory === 'transfer') {
+                $query->where(function ($q) {
+                    $q->where('tt.category', 'transfer')
+                      ->orWhere('tt.code', 'FUND-TRF')
+                      ->orWhere('t.reference_number', 'like', 'TRF-%');
+                });
+            }
+        }
+
+        if ($request->filled('transaction_type_id')) {
+            $query->where('t.transaction_type_id', $request->get('transaction_type_id'));
+        }
+
+        if ($request->filled('start_date')) {
+            $query->whereDate('t.created_at', '>=', $request->get('start_date'));
+        }
+
+        if ($request->filled('end_date')) {
+            $query->whereDate('t.created_at', '<=', $request->get('end_date'));
+        }
+
+        $status = $request->get('status');
+        if (!empty($status) && $status !== 'all') {
+            $query->where('t.status', $status);
+        }
+
+        $channel = $request->get('channel');
+        if (!empty($channel) && $channel !== 'all') {
+            $query->where('t.channel', $channel);
+        }
+
+        $search = trim((string) $request->get('search', ''));
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('t.reference_number', 'like', "%{$search}%")
+                  ->orWhere('t.description', 'like', "%{$search}%")
+                  ->orWhere('t.source_account', 'like', "%{$search}%")
+                  ->orWhere('t.destination_account', 'like', "%{$search}%")
+                  ->orWhere('src_acc.customer_name', 'like', "%{$search}%")
+                  ->orWhere('dst_acc.customer_name', 'like', "%{$search}%")
+                  ->orWhere('kt.outlet_name', 'like', "%{$search}%");
+            });
+        }
+    }
+
+    /**
+     * Base query builder bersama untuk Laporan Transaksi.
+     */
+    private function buildTransactionReportBaseQuery(Request $request)
+    {
+        $query = DB::table('transactions as t')
+            ->leftJoin('transaction_types as tt', 't.transaction_type_id', '=', 'tt.id')
+            ->leftJoin('accounts as src_acc', 't.source_account', '=', 'src_acc.account_number')
+            ->leftJoin('products as src_prod', 'src_acc.product_id', '=', 'src_prod.id')
+            ->leftJoin('accounts as dst_acc', 't.destination_account', '=', 'dst_acc.account_number')
+            ->leftJoin('products as dst_prod', 'dst_acc.product_id', '=', 'dst_prod.id')
+            ->leftJoin('koperasi_transactions as kt', 't.reference_number', '=', 'kt.reference_number')
+            ->select(
+                't.id',
+                't.created_at',
+                't.reference_number',
+                't.amount',
+                't.description',
+                't.status',
+                't.channel',
+                't.source_account',
+                't.destination_account',
+                'src_acc.customer_name as source_account_name',
+                'dst_acc.customer_name as destination_account_name',
+                'tt.code as transaction_type_code',
+                'tt.name as transaction_type_name',
+                'tt.category as transaction_type_category',
+                'kt.outlet_name',
+                'kt.cashier_name',
+                DB::raw("CASE
+                    WHEN src_acc.customer_id > 0 AND src_prod.id IS NOT NULL THEN src_prod.id
+                    WHEN dst_acc.customer_id > 0 AND dst_prod.id IS NOT NULL THEN dst_prod.id
+                    ELSE COALESCE(src_prod.id, dst_prod.id)
+                END as effective_product_id"),
+                DB::raw("CASE
+                    WHEN src_acc.customer_id > 0 AND src_prod.product_name IS NOT NULL THEN src_prod.product_name
+                    WHEN dst_acc.customer_id > 0 AND dst_prod.product_name IS NOT NULL THEN dst_prod.product_name
+                    ELSE COALESCE(src_prod.product_name, dst_prod.product_name, 'Lainnya')
+                END as product_name")
+            );
+
+        $this->applyTransactionReportFilters($query, $request);
+
+        return $query->orderBy('t.created_at', 'desc');
+    }
+
+    /**
+     * Tentukan label jenis pembayaran yang ramah pengguna untuk satu baris transaksi.
+     */
+    private function resolvePaymentTypeLabel(object $row): string
+    {
+        if (!empty($row->transaction_type_name)) {
+            return (string) $row->transaction_type_name;
+        }
+        $ref = (string) ($row->reference_number ?? '');
+        if (str_starts_with($ref, 'PAY-') || str_starts_with($ref, 'PKG-')) {
+            return 'Pembayaran Paket';
+        }
+        if (($row->channel ?? '') === 'koperasi' || str_starts_with($ref, 'KOP-') || str_starts_with($ref, 'DAPUR-')) {
+            return 'Transaksi Koperasi';
+        }
+        if (str_starts_with($ref, 'TOPUP-') || str_starts_with($ref, 'CASH-')) {
+            return 'Top-Up / Setoran';
+        }
+        if (str_starts_with($ref, 'WDR-')) {
+            return 'Penarikan Tunai';
+        }
+        if (str_starts_with($ref, 'TRF-')) {
+            return 'Transfer';
+        }
+        return 'Transaksi Umum';
+    }
+
+    /**
+     * JSON API Laporan Transaksi dengan filter jenis pembayaran & program (produk).
+     */
+    public function transactionReport(Request $request)
+    {
+        $perPage = (int) $request->get('per_page', 25);
+        $perPage = ($perPage <= 0) ? 25 : min($perPage, 200);
+
+        $summaryRows = DB::table('transactions as t')
+            ->leftJoin('transaction_types as tt', 't.transaction_type_id', '=', 'tt.id')
+            ->leftJoin('accounts as src_acc', 't.source_account', '=', 'src_acc.account_number')
+            ->leftJoin('products as src_prod', 'src_acc.product_id', '=', 'src_prod.id')
+            ->leftJoin('accounts as dst_acc', 't.destination_account', '=', 'dst_acc.account_number')
+            ->leftJoin('products as dst_prod', 'dst_acc.product_id', '=', 'dst_prod.id')
+            ->leftJoin('koperasi_transactions as kt', 't.reference_number', '=', 'kt.reference_number')
+            ->select(
+                't.amount',
+                't.channel',
+                't.reference_number',
+                'tt.name as transaction_type_name',
+                DB::raw("CASE
+                    WHEN src_acc.customer_id > 0 AND src_prod.id IS NOT NULL THEN src_prod.id
+                    WHEN dst_acc.customer_id > 0 AND dst_prod.id IS NOT NULL THEN dst_prod.id
+                    ELSE COALESCE(src_prod.id, dst_prod.id)
+                END as effective_product_id"),
+                DB::raw("CASE
+                    WHEN src_acc.customer_id > 0 AND src_prod.product_name IS NOT NULL THEN src_prod.product_name
+                    WHEN dst_acc.customer_id > 0 AND dst_prod.product_name IS NOT NULL THEN dst_prod.product_name
+                    ELSE COALESCE(src_prod.product_name, dst_prod.product_name, 'Lainnya')
+                END as product_name")
+            );
+        $this->applyTransactionReportFilters($summaryRows, $request);
+        $allForSummary = $summaryRows->get();
+
+        $totalTransactions = $allForSummary->count();
+        $totalAmount = (float) $allForSummary->sum('amount');
+
+        $breakdownByProduct = $allForSummary
+            ->groupBy(fn ($r) => ($r->effective_product_id ?? 'other') . '|' . ($r->product_name ?? 'Lainnya'))
+            ->map(function ($group) {
+                $first = $group->first();
+                return [
+                    'product_id'   => $first->effective_product_id,
+                    'product_name' => $first->product_name ?? 'Lainnya',
+                    'count'        => $group->count(),
+                    'total_amount' => (float) $group->sum('amount'),
+                ];
+            })
+            ->sortByDesc('total_amount')
+            ->values();
+
+        $breakdownByType = $allForSummary
+            ->groupBy(fn ($r) => $this->resolvePaymentTypeLabel($r))
+            ->map(function ($group, $label) {
+                return [
+                    'type_label'   => $label,
+                    'count'        => $group->count(),
+                    'total_amount' => (float) $group->sum('amount'),
+                ];
+            })
+            ->sortByDesc('total_amount')
+            ->values();
+
+        $baseQuery = $this->buildTransactionReportBaseQuery($request);
+        if ($request->boolean('all')) {
+            $data = $baseQuery->get()->map(function ($row) {
+                $row->payment_type_label = $this->resolvePaymentTypeLabel($row);
+                return $row;
+            });
+        } else {
+            $data = $baseQuery->paginate($perPage)->withQueryString();
+            $data->getCollection()->transform(function ($row) {
+                $row->payment_type_label = $this->resolvePaymentTypeLabel($row);
+                return $row;
+            });
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'summary' => [
+                'total_transactions'   => $totalTransactions,
+                'total_amount'         => $totalAmount,
+                'average_amount'       => $totalTransactions > 0 ? ($totalAmount / $totalTransactions) : 0,
+                'breakdown_by_product' => $breakdownByProduct,
+                'breakdown_by_type'    => $breakdownByType,
+            ],
+            'data' => $data,
+        ]);
+    }
+
+    /**
+     * Export Excel Laporan Transaksi sesuai filter aktif.
+     */
+    public function exportTransactionReport(Request $request)
+    {
+        $rows = $this->buildTransactionReportBaseQuery($request)->get()->map(function ($row) {
+            $row->payment_type_label = $this->resolvePaymentTypeLabel($row);
+            return $row;
+        });
+
+        $filename = 'Laporan_Transaksi_' . date('Ymd_His') . '.xlsx';
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\TransactionReportExport($rows),
+            $filename
+        );
     }
 }

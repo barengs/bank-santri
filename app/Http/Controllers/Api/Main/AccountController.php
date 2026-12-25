@@ -646,9 +646,13 @@ class AccountController extends Controller
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
         ];
 
-        if ($startDate && $endDate) {
-            $periodStart = Carbon::parse($startDate)->startOfDay();
-            $periodEnd   = Carbon::parse($endDate)->endOfDay();
+        if ($startDate || $endDate) {
+            $periodStart = $startDate
+                ? Carbon::parse($startDate)->startOfDay()
+                : Carbon::parse($endDate)->startOfMonth();
+            $periodEnd = $endDate
+                ? Carbon::parse($endDate)->endOfDay()
+                : now()->endOfDay();
             if ($periodEnd->lt($periodStart)) {
                 [$periodStart, $periodEnd] = [$periodEnd->copy()->startOfDay(), $periodStart->copy()->endOfDay()];
             }

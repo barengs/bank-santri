@@ -205,5 +205,7 @@ Route::group(['middleware' => ['auth:api']], function () {
         Route::get('account-balances', [\App\Http\Controllers\Api\Reports\AccountingReportController::class, 'accountBalances']);
         Route::get('account-balances/export', [\App\Http\Controllers\Api\Reports\AccountingReportController::class, 'exportAccountBalances']);
         Route::get('account-balances/print', [\App\Http\Controllers\Api\Reports\AccountingReportController::class, 'printAccountBalances']);
+        Route::get('transactions', [\App\Http\Controllers\Api\Reports\AccountingReportController::class, 'transactionReport']);
+        Route::get('transactions/export', [\App\Http\Controllers\Api\Reports\AccountingReportController::class, 'exportTransactionReport']);
     });
 });

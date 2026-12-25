@@ -48,6 +48,7 @@ import {
     ReconciliationPage,
     RekapitulasiPage,
     AccountBalancesPage,
+    TransactionReportPage,
     LaporanPage 
 } from './pages/reports';
 
@@ -112,6 +113,7 @@ const App = () => {
                             <Route path="laporan/rekonsiliasi" element={<ReconciliationPage />} />
                             <Route path="laporan/rekapitulasi" element={<RekapitulasiPage />} />
                             <Route path="laporan/saldo-rekening" element={<AccountBalancesPage />} />
+                            <Route path="laporan/transaksi" element={<TransactionReportPage />} />
                         </Route>
                     </Routes>
                 </AuthMonitor>

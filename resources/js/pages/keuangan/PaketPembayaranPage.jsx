@@ -94,6 +94,7 @@ const PaketPembayaranPage = () => {
                 semester: pkg.semester || '1_bulan',
                 is_active: Boolean(pkg.is_active),
                 items: pkg.items?.map(i => ({
+                    id: i.id,
                     transaction_item_id: i.transaction_item_id || '',
                     item_name: i.item_name,
                     category: i.category,
@@ -144,14 +145,24 @@ const PaketPembayaranPage = () => {
     };
 
     const handleItemChange = (index, field, value) => {
-        const newItems = [...formData.items];
-        newItems[index][field] = value;
-        
-        if (field === 'category' && value === 'saku') {
-            newItems[index].is_saku = true;
-        }
+        setFormData(prev => ({
+            ...prev,
+            items: prev.items.map((item, i) => {
+                if (i !== index) return item;
+                const updated = { ...item, [field]: value };
+                if (field === 'category' && value === 'saku') {
+                    updated.is_saku = true;
+                }
+                return updated;
+            })
+        }));
+    };
 
-        setFormData(prev => ({ ...prev, items: newItems }));
+    const handleItemPatch = (index, patch) => {
+        setFormData(prev => ({
+            ...prev,
+            items: prev.items.map((item, i) => (i === index ? { ...item, ...patch } : item))
+        }));
     };
 
     const handleSubmit = async (e) => {
@@ -173,7 +184,10 @@ const PaketPembayaranPage = () => {
             }
             setIsModalOpen(false);
         } catch (err) {
-            toast.error(err.data?.message || 'Gagal menyimpan paket');
+            const firstValidationError = err.data?.errors
+                ? Object.values(err.data.errors).flat()[0]
+                : null;
+            toast.error(firstValidationError || err.data?.message || 'Gagal menyimpan paket');
         }
     };
 
@@ -390,12 +404,16 @@ const PaketPembayaranPage = () => {
                                                 value={item.transaction_item_id}
                                                 onChange={(e) => {
                                                     const selectedTrxItem = trxItems.find(t => t.id == e.target.value);
-                                                    handleItemChange(index, 'transaction_item_id', e.target.value);
                                                     if (selectedTrxItem) {
-                                                        handleItemChange(index, 'item_name', selectedTrxItem.item_name);
-                                                        handleItemChange(index, 'amount', selectedTrxItem.default_amount);
-                                                        handleItemChange(index, 'category', selectedTrxItem.category || 'pendidikan');
-                                                        handleItemChange(index, 'is_saku', selectedTrxItem.category === 'saku');
+                                                        handleItemPatch(index, {
+                                                            transaction_item_id: e.target.value,
+                                                            item_name: selectedTrxItem.item_name,
+                                                            amount: selectedTrxItem.default_amount,
+                                                            category: selectedTrxItem.category || 'pendidikan',
+                                                            is_saku: selectedTrxItem.category === 'saku',
+                                                        });
+                                                    } else {
+                                                        handleItemChange(index, 'transaction_item_id', e.target.value);
                                                     }
                                                 }}
                                             >

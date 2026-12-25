@@ -1,28 +1,77 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Printer, FileText, Loader2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useLazyGetRekeningKoranDataQuery } from '../store/accountApi';
 import { printRekeningKoranPdf } from '../utils/reportPdf';
 
-const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) => {
-    const [filterType, setFilterType] = useState('month'); // 'month' | 'date_range'
+const toLocalDateInput = (date) => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
+const getDefaultStartDate = () => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return toLocalDateInput(d);
+};
+
+const RekeningKoranModal = ({
+    isOpen,
+    onClose,
+    accountNumber,
+    customerName,
+    initialStartDate = '',
+    initialEndDate = '',
+    defaultFilterType = 'date_range',
+}) => {
+    const [filterType, setFilterType] = useState(defaultFilterType); // 'month' | 'date_range'
     const [reportMode, setReportMode] = useState('detail'); // 'detail' | 'daily'
     const now = new Date();
     const [selectedMonth, setSelectedMonth] = useState((now.getMonth() + 1).toString());
     const [selectedYear, setSelectedYear] = useState(now.getFullYear().toString());
 
-    // Default 30 hari terakhir untuk date range
-    const [startDate, setStartDate] = useState(() => {
-        const d = new Date();
-        d.setDate(d.getDate() - 30);
-        return d.toISOString().split('T')[0];
-    });
-    const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
+    const [startDate, setStartDate] = useState(getDefaultStartDate);
+    const [endDate, setEndDate] = useState(() => toLocalDateInput(new Date()));
     const [isGenerating, setIsGenerating] = useState(false);
 
     const [fetchRekeningKoranData] = useLazyGetRekeningKoranDataQuery();
 
+    useEffect(() => {
+        if (!isOpen) return;
+
+        if (initialStartDate || initialEndDate) {
+            setFilterType('date_range');
+            setStartDate(initialStartDate || getDefaultStartDate());
+            setEndDate(initialEndDate || toLocalDateInput(new Date()));
+        } else {
+            setFilterType(defaultFilterType || 'date_range');
+            setStartDate(getDefaultStartDate());
+            setEndDate(toLocalDateInput(new Date()));
+        }
+    }, [isOpen, initialStartDate, initialEndDate, defaultFilterType]);
+
     if (!isOpen) return null;
+
+    const applyPreset = (preset) => {
+        const today = new Date();
+        const start = new Date(today);
+        if (preset === 'today') {
+            setStartDate(toLocalDateInput(today));
+            setEndDate(toLocalDateInput(today));
+            return;
+        }
+        if (preset === '7d') {
+            start.setDate(today.getDate() - 6);
+        } else if (preset === '30d') {
+            start.setDate(today.getDate() - 29);
+        } else if (preset === 'month') {
+            start.setDate(1);
+        }
+        setStartDate(toLocalDateInput(start));
+        setEndDate(toLocalDateInput(today));
+    };
 
     const handlePrint = async (e) => {
         e.preventDefault();
@@ -36,6 +85,14 @@ const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) =>
             params.month = selectedMonth;
             params.year = selectedYear;
         } else {
+            if (!startDate || !endDate) {
+                toast.error('Silakan pilih tanggal mulai dan tanggal akhir.');
+                return;
+            }
+            if (startDate > endDate) {
+                toast.error('Tanggal akhir tidak boleh lebih awal dari tanggal mulai.');
+                return;
+            }
             params.start_date = startDate;
             params.end_date = endDate;
         }
@@ -98,7 +155,7 @@ const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) =>
                             </p>
                         </div>
                     </div>
-                    <button 
+                    <button
                         onClick={onClose}
                         className="text-gray-400 hover:text-gray-600 p-1 rounded-md transition-colors"
                     >
@@ -116,17 +173,6 @@ const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) =>
                         <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-md">
                             <button
                                 type="button"
-                                onClick={() => setFilterType('month')}
-                                className={`py-1.5 text-xs font-semibold rounded transition-colors ${
-                                    filterType === 'month'
-                                        ? 'bg-white text-blue-700 shadow-sm'
-                                        : 'text-gray-600 hover:text-gray-900'
-                                }`}
-                            >
-                                Per Bulan
-                            </button>
-                            <button
-                                type="button"
                                 onClick={() => setFilterType('date_range')}
                                 className={`py-1.5 text-xs font-semibold rounded transition-colors ${
                                     filterType === 'date_range'
@@ -135,6 +181,17 @@ const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) =>
                                 }`}
                             >
                                 Rentang Tanggal
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setFilterType('month')}
+                                className={`py-1.5 text-xs font-semibold rounded transition-colors ${
+                                    filterType === 'month'
+                                        ? 'bg-white text-blue-700 shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                Per Bulan
                             </button>
                         </div>
                     </div>
@@ -175,30 +232,50 @@ const RekeningKoranModal = ({ isOpen, onClose, accountNumber, customerName }) =>
                             </div>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    Dari Tanggal
-                                </label>
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                    className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                                    required
-                                />
+                        <div className="space-y-2.5">
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                                        Dari Tanggal
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={startDate}
+                                        onChange={(e) => setStartDate(e.target.value)}
+                                        className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                                        Sampai Tanggal
+                                    </label>
+                                    <input
+                                        type="date"
+                                        min={startDate || undefined}
+                                        value={endDate}
+                                        onChange={(e) => setEndDate(e.target.value)}
+                                        className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                                        required
+                                    />
+                                </div>
                             </div>
-                            <div>
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    Sampai Tanggal
-                                </label>
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => setEndDate(e.target.value)}
-                                    className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                                    required
-                                />
+                            <div className="flex flex-wrap gap-1.5">
+                                {[
+                                    { id: 'today', label: 'Hari Ini' },
+                                    { id: '7d', label: '7 Hari' },
+                                    { id: '30d', label: '30 Hari' },
+                                    { id: 'month', label: 'Bulan Ini' },
+                                ].map((preset) => (
+                                    <button
+                                        key={preset.id}
+                                        type="button"
+                                        onClick={() => applyPreset(preset.id)}
+                                        className="px-2.5 py-1 text-[11px] font-semibold text-gray-600 bg-gray-100 hover:bg-blue-50 hover:text-blue-700 rounded border border-gray-200 transition-colors"
+                                    >
+                                        {preset.label}
+                                    </button>
+                                ))}
                             </div>
                         </div>
                     )}

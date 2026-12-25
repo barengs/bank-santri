@@ -1002,3 +1002,130 @@ export const printRekeningKoranPdf = (data) => {
     const safeAcc = String(account.account_number || 'rekening').replace(/[^a-zA-Z0-9_-]/g, '');
     doc.save(`Rekening_Koran_${safeAcc}_${timestamp}.pdf`);
 };
+
+/**
+ * 8. LAPORAN TRANSAKSI (FILTER JENIS PEMBAYARAN & PROGRAM/PRODUK) PDF
+ */
+export const printTransactionReportPdf = (transactions, summary, filterInfo = {}) => {
+    const doc = new jsPDF('landscape', 'mm', 'a4');
+
+    const subtitleParts = [];
+    if (filterInfo.startDate && filterInfo.endDate) {
+        subtitleParts.push(`Periode: ${formatDate(filterInfo.startDate)} s/d ${formatDate(filterInfo.endDate)}`);
+    } else if (filterInfo.startDate) {
+        subtitleParts.push(`Mulai: ${formatDate(filterInfo.startDate)}`);
+    } else if (filterInfo.endDate) {
+        subtitleParts.push(`Sampai: ${formatDate(filterInfo.endDate)}`);
+    } else {
+        subtitleParts.push('Periode: Seluruh Waktu');
+    }
+    subtitleParts.push(`Jenis: ${filterInfo.paymentLabel || 'Semua Jenis'}`);
+    subtitleParts.push(`Program/Produk: ${filterInfo.productName || 'Semua Program'}`);
+    if (filterInfo.status && filterInfo.status !== 'all') {
+        subtitleParts.push(`Status: ${String(filterInfo.status).toUpperCase()}`);
+    }
+
+    const startY = generateBankSantriHeader(
+        doc,
+        'LAPORAN TRANSAKSI PERBANKAN SANTRI',
+        subtitleParts.join(' • ')
+    );
+
+    const byProduct = summary?.breakdown_by_product || [];
+    const productSummaryText = byProduct.length > 0
+        ? byProduct.map((p) => `${p.product_name}: ${formatIDR(p.total_amount)} (${p.count})`).join(' | ')
+        : '-';
+
+    autoTable(doc, {
+        startY,
+        head: [['Total Transaksi', 'Total Nominal', 'Rata-rata Transaksi', 'Ringkasan per Program / Produk']],
+        body: [[
+            `${Number(summary?.total_transactions || 0).toLocaleString('id-ID')} Transaksi`,
+            formatIDR(summary?.total_amount || 0),
+            formatIDR(summary?.average_amount || 0),
+            productSummaryText,
+        ]],
+        theme: 'grid',
+        headStyles: { fillColor: [241, 245, 249], textColor: [51, 65, 85], fontSize: 7.5, halign: 'center' },
+        bodyStyles: { fontSize: 8, fontStyle: 'bold', textColor: [15, 23, 42] },
+        columnStyles: {
+            0: { halign: 'center', cellWidth: 34 },
+            1: { halign: 'right', cellWidth: 42 },
+            2: { halign: 'right', cellWidth: 38 },
+            3: { fontStyle: 'normal', fontSize: 7.5 },
+        },
+        margin: { left: 14, right: 14 },
+    });
+
+    const formatTxDate = (val) => {
+        if (!val) return '-';
+        const d = new Date(String(val).replace(' ', 'T'));
+        if (Number.isNaN(d.getTime())) return String(val);
+        return (
+            d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }) +
+            ' ' +
+            d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+        );
+    };
+
+    const tableBody = (transactions || []).map((trx, idx) => {
+        const src = trx.source_account
+            ? `${trx.source_account}${trx.source_account_name ? ` (${trx.source_account_name})` : ''}`
+            : '-';
+        const dst = trx.destination_account
+            ? `${trx.destination_account}${trx.destination_account_name ? ` (${trx.destination_account_name})` : ''}`
+            : '-';
+        const note = [trx.outlet_name, trx.description].filter(Boolean).join(' • ') || '-';
+
+        return [
+            idx + 1,
+            formatTxDate(trx.created_at),
+            trx.reference_number || '-',
+            trx.payment_type_label || trx.transaction_type_name || 'Transaksi Umum',
+            trx.product_name || 'Lainnya',
+            `${src} -> ${dst}`,
+            note,
+            String(trx.status || '-').toUpperCase(),
+            formatIDR(trx.amount),
+        ];
+    });
+
+    autoTable(doc, {
+        startY: (doc.lastAutoTable?.finalY || startY + 18) + 6,
+        head: [[
+            'No',
+            'Tanggal',
+            'No. Referensi',
+            'Jenis Pembayaran',
+            'Program / Produk',
+            'Sumber -> Tujuan',
+            'Keterangan',
+            'Status',
+            'Nominal',
+        ]],
+        body: tableBody,
+        foot: [['', '', '', '', '', '', '', 'TOTAL', formatIDR(summary?.total_amount || 0)]],
+        theme: 'grid',
+        headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255], fontSize: 7 },
+        bodyStyles: { fontSize: 6.8, textColor: [30, 41, 59], valign: 'middle' },
+        footStyles: { fillColor: [226, 232, 240], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 7.8 },
+        columnStyles: {
+            0: { halign: 'center', cellWidth: 9 },
+            1: { halign: 'center', cellWidth: 25 },
+            2: { cellWidth: 32, fontStyle: 'bold' },
+            3: { cellWidth: 28 },
+            4: { cellWidth: 26 },
+            5: { cellWidth: 48 },
+            6: { cellWidth: 'auto' },
+            7: { halign: 'center', cellWidth: 18 },
+            8: { halign: 'right', cellWidth: 26, fontStyle: 'bold' },
+        },
+        margin: { left: 14, right: 14, bottom: 16 },
+        showFoot: 'lastPage',
+    });
+
+    generatePageNumbers(doc);
+
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+    doc.save(`Laporan_Transaksi_${timestamp}.pdf`);
+};

@@ -9,7 +9,7 @@ import {
     ArrowDownLeft,
     FileText,
     Calendar,
-    Filter,
+    RotateCcw,
     Info
 } from 'lucide-react';
 import { useLazyGetAccountDetailQuery } from '../store/accountApi';
@@ -17,11 +17,21 @@ import { useGetAccountTransactionsQuery } from '../store/transactionApi';
 import DataTable from '../components/DataTable';
 import RekeningKoranModal from '../components/RekeningKoranModal';
 
+const toLocalDateInput = (date) => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
 const MutasiPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const accountFromUrl = (searchParams.get('account') || searchParams.get('nis') || '').trim();
     const [accountNumber, setAccountNumber] = useState(accountFromUrl);
     const [searchQuery, setSearchQuery] = useState(accountFromUrl);
+    const [tableSearch, setTableSearch] = useState('');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
     const [page, setPage] = useState(1);
     const [isKoranOpen, setIsKoranOpen] = useState(false);
 
@@ -39,10 +49,38 @@ const MutasiPage = () => {
     const { data: transRes, isFetching: isFetchingTrans } = useGetAccountTransactionsQuery({
         accountNumber,
         page,
-        per_page: 15
+        per_page: 15,
+        start_date: startDate || undefined,
+        end_date: endDate || undefined,
+        search: tableSearch.trim() || undefined,
     }, {
         skip: !accountNumber
     });
+
+    const applyDatePreset = (preset) => {
+        const today = new Date();
+        const start = new Date(today);
+        if (preset === 'today') {
+            setStartDate(toLocalDateInput(today));
+            setEndDate(toLocalDateInput(today));
+        } else if (preset === '7d') {
+            start.setDate(today.getDate() - 6);
+            setStartDate(toLocalDateInput(start));
+            setEndDate(toLocalDateInput(today));
+        } else if (preset === '30d') {
+            start.setDate(today.getDate() - 29);
+            setStartDate(toLocalDateInput(start));
+            setEndDate(toLocalDateInput(today));
+        } else if (preset === 'month') {
+            start.setDate(1);
+            setStartDate(toLocalDateInput(start));
+            setEndDate(toLocalDateInput(today));
+        } else {
+            setStartDate('');
+            setEndDate('');
+        }
+        setPage(1);
+    };
 
     const formatIDR = (amount) => {
         return new Intl.NumberFormat('id-ID', {
@@ -138,6 +176,9 @@ const MutasiPage = () => {
                     onClose={() => setIsKoranOpen(false)}
                     accountNumber={account?.account_number || accountNumber}
                     customerName={account?.customer_name}
+                    initialStartDate={startDate}
+                    initialEndDate={endDate}
+                    defaultFilterType="date_range"
                 />
 
                 <form onSubmit={handleSearch} className="flex gap-2">
@@ -204,14 +245,81 @@ const MutasiPage = () => {
                     </div>
 
                     {/* Mutation Table Card */}
-                    <div className="lg:col-span-3 bg-white border border-gray-200 rounded-md p-4 shadow-none">
+                    <div className="lg:col-span-3 bg-white border border-gray-200 rounded-md p-4 shadow-none space-y-3">
+                        <div className="bg-gray-50 border border-gray-200 rounded-md p-3 flex flex-col xl:flex-row xl:items-end justify-between gap-2.5">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1">
+                                <div>
+                                    <label className="flex items-center gap-1 text-[10px] font-semibold text-gray-500 uppercase mb-1">
+                                        <Calendar className="w-3 h-3" />
+                                        Dari Tanggal
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={startDate}
+                                        onChange={(e) => {
+                                            setStartDate(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        className="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="flex items-center gap-1 text-[10px] font-semibold text-gray-500 uppercase mb-1">
+                                        <Calendar className="w-3 h-3" />
+                                        Sampai Tanggal
+                                    </label>
+                                    <input
+                                        type="date"
+                                        min={startDate || undefined}
+                                        value={endDate}
+                                        onChange={(e) => {
+                                            setEndDate(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        className="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                                    />
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {[
+                                    { id: 'today', label: 'Hari Ini' },
+                                    { id: '7d', label: '7 Hari' },
+                                    { id: '30d', label: '30 Hari' },
+                                    { id: 'month', label: 'Bulan Ini' },
+                                ].map((preset) => (
+                                    <button
+                                        key={preset.id}
+                                        type="button"
+                                        onClick={() => applyDatePreset(preset.id)}
+                                        className="px-2.5 py-1.5 text-[11px] font-semibold text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition-colors"
+                                    >
+                                        {preset.label}
+                                    </button>
+                                ))}
+                                {(startDate || endDate) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => applyDatePreset('reset')}
+                                        className="px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 bg-white border border-rose-200 rounded-md hover:bg-rose-50 flex items-center gap-1 transition-colors"
+                                    >
+                                        <RotateCcw className="w-3 h-3" />
+                                        Reset
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
                         <DataTable 
                             columns={columns}
                             data={transRes?.data?.data || []}
                             isLoading={isFetchingTrans}
                             meta={transRes?.data}
                             onPageChange={setPage}
-                            placeholder="Cari transaksi..."
+                            onSearchChange={(val) => {
+                                setTableSearch(val);
+                                setPage(1);
+                            }}
+                            placeholder="Cari keterangan transaksi..."
                         />
                     </div>
                 </div>

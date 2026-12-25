@@ -298,8 +298,22 @@ class TransactionController extends Controller
      */
     public function getByAccount(string $accountNumber, Request $request)
     {
-        $movements = AccountMovement::where('account_number', $accountNumber)
-            ->latest()->paginate($request->get('per_page', 20));
+        $query = AccountMovement::where('account_number', $accountNumber);
+
+        if ($request->filled('start_date')) {
+            $query->whereDate('created_at', '>=', $request->get('start_date'));
+        }
+
+        if ($request->filled('end_date')) {
+            $query->whereDate('created_at', '<=', $request->get('end_date'));
+        }
+
+        $search = trim((string) $request->get('search', ''));
+        if ($search !== '') {
+            $query->where('description', 'like', "%{$search}%");
+        }
+
+        $movements = $query->latest()->paginate($request->get('per_page', 20));
 
         return response()->json(['status' => 'success', 'data' => $movements]);
     }

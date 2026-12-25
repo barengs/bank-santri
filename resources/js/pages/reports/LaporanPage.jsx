@@ -19,6 +19,12 @@ const LaporanPage = () => {
             description: 'Log detail setiap transaksi dan entri jurnal akuntansi.',
             items: [
                 {
+                    name: 'Laporan Transaksi',
+                    icon: <FileText className="w-4 h-4 text-emerald-600" />,
+                    path: '/laporan/transaksi',
+                    detail: 'Filter transaksi berdasarkan jenis pembayaran (Koperasi, Paket, Top-Up, Tarik Tunai) dan program/produk (Tibyan, Kubar) beserta Export Excel & PDF.'
+                },
+                {
                     name: 'Jurnal Umum',
                     icon: <FileText className="w-4 h-4 text-blue-600" />,
                     path: '/laporan/jurnal',

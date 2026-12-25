@@ -5,4 +5,5 @@ export { default as FinancialStatementPage } from './FinancialStatementPage';
 export { default as ReconciliationPage } from './ReconciliationPage';
 export { default as RekapitulasiPage } from './RekapitulasiPage';
 export { default as AccountBalancesPage } from './AccountBalancesPage';
+export { default as TransactionReportPage } from './TransactionReportPage';
 export { default as LaporanPage } from './LaporanPage';

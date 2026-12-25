@@ -65,14 +65,15 @@ class PaymentPackageController extends Controller
 
             foreach ($request->items as $item) {
                 $isSaku = (bool) ($item['is_saku'] ?? ($item['category'] === 'saku'));
+                $freq = $item['billing_frequency'] ?? 'monthly';
                 $package->items()->create([
-                    'transaction_item_id' => $item['transaction_item_id'] ?? null,
+                    'transaction_item_id' => !empty($item['transaction_item_id']) ? $item['transaction_item_id'] : null,
                     'item_name'           => $item['item_name'],
                     'category'            => $item['category'],
                     'amount'              => $item['amount'],
                     'is_saku'             => $isSaku,
-                    'billing_frequency'   => $item['billing_frequency'] ?? 'monthly',
-                    'target_period'       => ($item['billing_frequency'] ?? 'monthly') === 'monthly' ? null : ($item['target_period'] ?? null),
+                    'billing_frequency'   => $freq,
+                    'target_period'       => $freq === 'monthly' ? null : ($item['target_period'] ?? null),
                 ]);
             }
 
@@ -112,6 +113,7 @@ class PaymentPackageController extends Controller
             'semester'          => 'nullable|string|max:50',
             'is_active'         => 'sometimes|boolean',
             'items'                       => 'sometimes|array|min:1',
+            'items.*.id'                  => 'nullable|integer',
             'items.*.transaction_item_id' => 'required_unless:items.*.category,saku|nullable|exists:transaction_items,id',
             'items.*.item_name'           => 'required_with:items|string|max:150',
             'items.*.category'            => 'required_with:items|in:pendidikan,asrama,konsumsi,kesehatan,saku,lainnya',
@@ -125,35 +127,85 @@ class PaymentPackageController extends Controller
             return response()->json(['status' => 'error', 'errors' => $validator->errors()], 422);
         }
 
-        return DB::transaction(function () use ($request, $package) {
-            $package->update($request->only([
-                'package_code', 'package_name', 'description',
-                'academic_year', 'semester', 'is_active',
-            ]));
+        try {
+            return DB::transaction(function () use ($request, $package) {
+                $package->update($request->only([
+                    'package_code', 'package_name', 'description',
+                    'academic_year', 'semester', 'is_active',
+                ]));
 
-            if ($request->has('items')) {
-                $package->items()->delete();
-                foreach ($request->items as $item) {
-                    $isSaku = (bool) ($item['is_saku'] ?? ($item['category'] === 'saku'));
-                    $package->items()->create([
-                        'transaction_item_id' => $item['transaction_item_id'] ?? null,
-                        'item_name'           => $item['item_name'],
-                        'category'            => $item['category'],
-                        'amount'              => $item['amount'],
-                        'is_saku'             => $isSaku,
-                        'billing_frequency'   => $item['billing_frequency'] ?? 'monthly',
-                        'target_period'       => ($item['billing_frequency'] ?? 'monthly') === 'monthly' ? null : ($item['target_period'] ?? null),
-                    ]);
+                if ($request->has('items')) {
+                    $existingItems = $package->items()->get()->keyBy('id');
+                    $keptIds = [];
+
+                    foreach ($request->items as $item) {
+                        $matched = null;
+                        if (!empty($item['id']) && $existingItems->has((int) $item['id'])) {
+                            $candidateId = (int) $item['id'];
+                            if (!in_array($candidateId, $keptIds, true)) {
+                                $matched = $existingItems->get($candidateId);
+                            }
+                        }
+
+                        $trxItemId = !empty($item['transaction_item_id']) ? (int) $item['transaction_item_id'] : null;
+
+                        if ($matched === null) {
+                            $matched = $existingItems->first(function ($existing) use ($keptIds, $trxItemId, $item) {
+                                if (in_array($existing->id, $keptIds, true)) {
+                                    return false;
+                                }
+                                if ($trxItemId !== null && (int) $existing->transaction_item_id === $trxItemId) {
+                                    return true;
+                                }
+                                return $existing->item_name === ($item['item_name'] ?? null)
+                                    && $existing->category === ($item['category'] ?? null);
+                            });
+                        }
+
+                        $isSaku = (bool) ($item['is_saku'] ?? ($item['category'] === 'saku'));
+                        $freq = $item['billing_frequency'] ?? 'monthly';
+                        $payload = [
+                            'transaction_item_id' => $trxItemId,
+                            'item_name'           => $item['item_name'],
+                            'category'            => $item['category'],
+                            'amount'              => $item['amount'],
+                            'is_saku'             => $isSaku,
+                            'billing_frequency'   => $freq,
+                            'target_period'       => $freq === 'monthly' ? null : ($item['target_period'] ?? null),
+                        ];
+
+                        if ($matched !== null) {
+                            $matched->update($payload);
+                            $keptIds[] = $matched->id;
+                        } else {
+                            $created = $package->items()->create($payload);
+                            $keptIds[] = $created->id;
+                        }
+                    }
+
+                    $toDeleteIds = $existingItems->keys()->diff($keptIds)->values();
+                    if ($toDeleteIds->isNotEmpty()) {
+                        $package->items()->whereIn('id', $toDeleteIds)->delete();
+                    }
+
+                    $package->recalculateTotals();
                 }
-                $package->recalculateTotals();
-            }
 
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Paket berhasil diperbarui.',
-                'data'    => $package->load('items'),
-            ]);
-        });
+                return response()->json([
+                    'status' => 'success',
+                    'message' => 'Paket berhasil diperbarui.',
+                    'data'    => $package->load('items'),
+                ]);
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ((string) $e->getCode() === '23000') {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Item paket yang sudah memiliki riwayat pembayaran tidak dapat dihapus sebelum migrasi database dijalankan.',
+                ], 409);
+            }
+            throw $e;
+        }
     }
 
     /**

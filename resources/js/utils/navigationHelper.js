@@ -341,6 +341,28 @@ export const getRouteMeta = (pathname) => {
         };
     }
 
+    if (pathname === '/laporan/saldo-rekening') {
+        return {
+            title: 'Laporan Saldo Terkini Rekening',
+            section: 'Laporan',
+            crumbs: [
+                { name: 'Laporan', path: '/laporan' },
+                { name: 'Saldo Terkini Rekening' }
+            ]
+        };
+    }
+
+    if (pathname === '/laporan/transaksi') {
+        return {
+            title: 'Laporan Transaksi',
+            section: 'Laporan',
+            crumbs: [
+                { name: 'Laporan', path: '/laporan' },
+                { name: 'Laporan Transaksi' }
+            ]
+        };
+    }
+
     // Dynamic Fallback
     const segments = pathname.split('/').filter(Boolean);
     const lastSeg = segments[segments.length - 1] || 'Dashboard';

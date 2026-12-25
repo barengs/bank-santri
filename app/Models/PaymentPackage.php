@@ -70,7 +70,8 @@ class PaymentPackage extends Model
      */
     public function recalculateTotals(): void
     {
-        $allItems = $this->items;
+        $allItems = $this->items()->get();
+        $this->setRelation('items', $allItems);
         $routineItems = $allItems->filter(fn($i) => ($i->billing_frequency ?: 'monthly') === 'monthly');
         $items = $routineItems->isNotEmpty() ? $routineItems : $allItems;
         $baseTotal = $items->sum('amount');

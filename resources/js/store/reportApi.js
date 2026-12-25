@@ -55,6 +55,13 @@ export const reportApi = baseApi.injectEndpoints({
             }),
             providesTags: ['Account'],
         }),
+        getTransactionReport: builder.query({
+            query: (params) => ({
+                url: '/reports/transactions',
+                params,
+            }),
+            providesTags: ['Transaction'],
+        }),
     }),
 });
 
@@ -68,4 +75,6 @@ export const {
     useGetRekapitulasiQuery,
     useGetAccountBalancesQuery,
     useLazyGetAccountBalancesQuery,
+    useGetTransactionReportQuery,
+    useLazyGetTransactionReportQuery,
 } = reportApi;
