@@ -137,8 +137,18 @@ class SecurityController extends Controller
             ->unique()
             ->toArray();
 
+        $oldMenuIds = $role->menus()->pluck('menus.id')->map(fn($v) => (int) $v)->values()->toArray();
         $allMenuIds = array_values(array_unique(array_merge($menuIds, $parentIds)));
         $role->menus()->sync($allMenuIds);
+
+        activity('security')
+            ->performedOn($role)
+            ->event('sync_menus')
+            ->withProperties([
+                'old'        => ['menu_ids' => $oldMenuIds],
+                'attributes' => ['menu_ids' => $allMenuIds],
+            ])
+            ->log("Memperbarui hak akses menu untuk role {$role->name}");
 
         return response()->json([
             'status'  => 'success',
@@ -152,8 +162,19 @@ class SecurityController extends Controller
         $role = Role::findOrFail($id);
         $permissions = $request->input('permission_ids') ?? $request->input('permissions', []);
 
+        $oldPerms = $role->permissions()->pluck('name')->values()->toArray();
         $role->syncPermissions($permissions);
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        $newPerms = $role->fresh()->permissions()->pluck('name')->values()->toArray();
+
+        activity('security')
+            ->performedOn($role)
+            ->event('sync_permissions')
+            ->withProperties([
+                'old'        => ['permissions' => $oldPerms],
+                'attributes' => ['permissions' => $newPerms],
+            ])
+            ->log("Memperbarui permission matrix untuk role {$role->name}");
 
         return response()->json([
             'status'  => 'success',

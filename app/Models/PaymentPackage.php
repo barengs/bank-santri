@@ -101,7 +101,7 @@ class PaymentPackage extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['package_name', 'total_amount', 'is_active'])
+            ->logFillable()
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('payment_package');

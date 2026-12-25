@@ -22,7 +22,8 @@ class Product extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['product_name', 'product_code', 'is_active', 'minimum_balance', 'daily_withdrawal_limit'])
+            ->logAll()
+            ->logExcept(['created_at', 'updated_at'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('master_data');

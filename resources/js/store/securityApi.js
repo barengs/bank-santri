@@ -58,7 +58,33 @@ export const securityApi = baseApi.injectEndpoints({
             invalidatesTags: ['Role', 'Sidebar'],
         }),
         getActivityLogs: builder.query({
-            query: ({ page = 1 }) => `/security/activity-logs?page=${page}`,
+            query: ({
+                page = 1,
+                per_page = 20,
+                search = '',
+                log_name = '',
+                http_method = '',
+                status = '',
+                event = '',
+                start_date = '',
+                end_date = '',
+            } = {}) => {
+                const params = new URLSearchParams();
+                params.set('page', String(page));
+                params.set('per_page', String(per_page));
+                if (search) params.set('search', search);
+                if (log_name) params.set('log_name', log_name);
+                if (http_method) params.set('http_method', http_method);
+                if (status) params.set('status', status);
+                if (event) params.set('event', event);
+                if (start_date) params.set('start_date', start_date);
+                if (end_date) params.set('end_date', end_date);
+                return `/security/activity-logs?${params.toString()}`;
+            },
+            providesTags: ['ActivityLog'],
+        }),
+        getActivityLogDetail: builder.query({
+            query: (id) => `/security/activity-logs/${id}`,
             providesTags: ['ActivityLog'],
         }),
     }),
@@ -75,4 +101,5 @@ export const {
     useUpdateRoleMutation,
     useDestroyRoleMutation,
     useGetActivityLogsQuery,
+    useGetActivityLogDetailQuery,
 } = securityApi;

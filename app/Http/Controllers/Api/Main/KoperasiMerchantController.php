@@ -89,6 +89,14 @@ class KoperasiMerchantController extends Controller
             'api_key_hash' => Hash::make($rawKey),
         ]);
 
+        activity('koperasi')
+            ->performedOn($merchant)
+            ->event('rotate_key')
+            ->withProperties([
+                'merchant_name' => $merchant->name,
+            ])
+            ->log("Generate ulang API Key merchant {$merchant->name}");
+
         return response()->json([
             'status'  => 'success',
             'message' => 'API Key berhasil di-generate ulang.',

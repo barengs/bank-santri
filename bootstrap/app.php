@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->appendToGroup('api', \App\Http\Middleware\AuditTrailMiddleware::class);
         $middleware->alias([
             'internal.key' => \App\Http\Middleware\InternalApiKey::class,
             'autoprovision' => \App\Http\Middleware\AutoProvisionUser::class,

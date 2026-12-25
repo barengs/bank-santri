@@ -98,7 +98,8 @@ class User extends Authenticatable implements JWTSubject
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'email', 'role'])
+            ->logFillable()
+            ->logExcept(['password', 'remember_token', 'created_at', 'updated_at'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('user_management');

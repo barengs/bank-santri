@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 class KoperasiMerchant extends Model
 {
+    use LogsActivity;
+
     protected $fillable = [
         'name',
         'account_number',
@@ -33,5 +37,16 @@ class KoperasiMerchant extends Model
     public function account()
     {
         return $this->belongsTo(Account::class, 'account_number', 'account_number');
+    }
+
+    // Activity Log (exclude api_key_hash & last_used_at untuk keamanan dan hindari noise)
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logFillable()
+            ->logExcept(['api_key_hash', 'last_used_at'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->useLogName('koperasi');
     }
 }

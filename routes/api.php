@@ -190,6 +190,7 @@ Route::group(['middleware' => ['auth:api']], function () {
         Route::post('roles/{id}/sync-permissions', [SecurityController::class, 'syncRolePermissions']);
         Route::get('permissions', [SecurityController::class, 'getPermissions']);
         Route::get('activity-logs', [\App\Http\Controllers\Api\ActivityLogController::class, 'index']);
+        Route::get('activity-logs/{id}', [\App\Http\Controllers\Api\ActivityLogController::class, 'show']);
     });
 
     // Accounting Reports

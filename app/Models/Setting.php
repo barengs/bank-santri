@@ -4,9 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Spatie\Activitylog\Contracts\Activity;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 class Setting extends Model
 {
+    use LogsActivity;
+
     protected $fillable = [
         'key',
         'value',
@@ -68,5 +73,32 @@ class Setting extends Model
         );
         // Invalidasi cache agar perubahan setting berlaku langsung
         Cache::forget("setting:{$key}");
+    }
+
+    // Activity Log (samarkan value jika is_secret = true)
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logFillable()
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->useLogName('setting');
+    }
+
+    public function tapActivity(Activity $activity, string $eventName): void
+    {
+        if (!$this->is_secret) {
+            return;
+        }
+
+        $props = $activity->properties ? $activity->properties->toArray() : [];
+        if (isset($props['attributes']) && array_key_exists('value', $props['attributes'])) {
+            $props['attributes']['value'] = '[REDACTED]';
+        }
+        if (isset($props['old']) && array_key_exists('value', $props['old'])) {
+            $props['old']['value'] = '[REDACTED]';
+        }
+
+        $activity->properties = collect($props);
     }
 }

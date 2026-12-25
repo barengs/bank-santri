@@ -48,6 +48,18 @@ class UserController extends Controller
         ]);
 
         $user->syncRoles($request->role_ids);
+        $newRoles = $user->fresh()->getRoleNames()->values()->toArray();
+
+        if (!empty($newRoles)) {
+            activity('user_management')
+                ->performedOn($user)
+                ->event('sync_roles')
+                ->withProperties([
+                    'old'        => ['roles' => []],
+                    'attributes' => ['roles' => $newRoles],
+                ])
+                ->log("Menetapkan role untuk user {$user->name}");
+        }
 
         return response()->json([
             'status'  => 'success',
@@ -78,8 +90,25 @@ class UserController extends Controller
             $user->password = Hash::make($request->password);
         }
 
+        $oldRoles = $user->getRoleNames()->values()->toArray();
         $user->save();
         $user->syncRoles($request->role_ids);
+        $newRoles = $user->fresh()->getRoleNames()->values()->toArray();
+
+        $oldSorted = $oldRoles;
+        $newSorted = $newRoles;
+        sort($oldSorted);
+        sort($newSorted);
+        if ($oldSorted !== $newSorted) {
+            activity('user_management')
+                ->performedOn($user)
+                ->event('sync_roles')
+                ->withProperties([
+                    'old'        => ['roles' => $oldRoles],
+                    'attributes' => ['roles' => $newRoles],
+                ])
+                ->log("Memperbarui role untuk user {$user->name}");
+        }
 
         return response()->json([
             'status'  => 'success',
