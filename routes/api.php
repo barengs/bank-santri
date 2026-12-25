@@ -101,6 +101,7 @@ Route::group(['prefix' => 'main', 'middleware' => ['autoprovision', 'auth:api']]
     // Top-Up Multi-Channel
     Route::get('top-up',                         [TopUpController::class, 'index']);
     Route::get('top-up/account/{accountNumber}', [TopUpController::class, 'byAccount']);
+    Route::get('top-up/{id}/proof',              [TopUpController::class, 'proof'])->whereNumber('id');
     Route::post('top-up/cash',                   [TopUpController::class, 'cashTopUp']);
     Route::post('top-up/bank-transfer',          [TopUpController::class, 'bankTransferTopUp']);
     Route::post('top-up/{id}/verify',            [TopUpController::class, 'verify']);

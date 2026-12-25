@@ -32,6 +32,19 @@ class TopUpRequest extends Model
         'verified_at'    => 'datetime',
     ];
 
+    protected $appends = [
+        'payment_proof_url',
+    ];
+
+    public function getPaymentProofUrlAttribute(): ?string
+    {
+        if (empty($this->payment_proof) || empty($this->id)) {
+            return null;
+        }
+
+        return "/api/main/top-up/{$this->id}/proof";
+    }
+
     public function account()
     {
         return $this->belongsTo(Account::class, 'account_number', 'account_number');

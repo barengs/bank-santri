@@ -20,11 +20,22 @@ class TopUpController extends Controller
         $perPage = $request->get('per_page', 15);
         $status  = $request->get('status');
         $channel = $request->get('channel');
+        $search  = trim((string) $request->get('search', ''));
 
-        $query = TopUpRequest::with('account')->latest();
+        $query = TopUpRequest::with(['account', 'package'])->latest();
 
         if ($status)  $query->where('status', $status);
         if ($channel) $query->where('channel', $channel);
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('account_number', 'like', "%{$search}%")
+                  ->orWhere('payment_ref', 'like', "%{$search}%")
+                  ->orWhere('notes', 'like', "%{$search}%")
+                  ->orWhereHas('account', function ($aq) use ($search) {
+                      $aq->where('customer_name', 'like', "%{$search}%");
+                  });
+            });
+        }
 
         return response()->json([
             'status' => 'success',
@@ -202,11 +213,19 @@ class TopUpController extends Controller
         }
 
         $proofPath = $request->file('payment_proof')->store('top-up-proofs', 'public');
+        if (!$proofPath) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal menyimpan file bukti transfer di penyimpanan server.',
+            ], 500);
+        }
+
         $ref = 'TRF-' . date('YmdHis') . rand(100, 999);
 
         $topUp = TopUpRequest::create([
             'account_number'     => $request->account_number,
             'payment_package_id' => $request->payment_package_id,
+            'student_id'         => $request->input('student_id'),
             'addon_item_ids'     => $addonItemIds,
             'requested_by_type'  => $request->input('requested_by_type', 'wali'),
             'amount'             => $request->amount,
@@ -222,6 +241,66 @@ class TopUpController extends Controller
             'message' => 'Bukti transfer diterima. Menunggu verifikasi admin.',
             'data'    => $topUp,
         ], 201);
+    }
+
+    /**
+     * Stream file bukti transfer secara aman (tidak bergantung pada symlink public/storage)
+     */
+    public function proof(int $id)
+    {
+        $topUp = TopUpRequest::findOrFail($id);
+
+        if (empty($topUp->payment_proof)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Bukti transfer tidak ditemukan.',
+            ], 404);
+        }
+
+        $rawPath = trim((string) $topUp->payment_proof);
+
+        if (str_starts_with($rawPath, 'http://') || str_starts_with($rawPath, 'https://')) {
+            return redirect()->away($rawPath);
+        }
+
+        $normalized = ltrim($rawPath, '/');
+        if (str_starts_with($normalized, 'storage/')) {
+            $normalized = substr($normalized, strlen('storage/'));
+        } elseif (str_starts_with($normalized, 'public/')) {
+            $normalized = substr($normalized, strlen('public/'));
+        }
+
+        if ($normalized === '' || str_contains($normalized, '..')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Bukti transfer tidak ditemukan.',
+            ], 404);
+        }
+
+        $candidates = [
+            ['disk' => 'public', 'path' => $normalized],
+            ['disk' => 'local',  'path' => $normalized],
+            ['disk' => 'local',  'path' => 'public/' . $normalized],
+        ];
+
+        foreach ($candidates as $candidate) {
+            $disk = Storage::disk($candidate['disk']);
+            if ($disk->exists($candidate['path'])) {
+                $absolutePath = $disk->path($candidate['path']);
+                $mimeType = $disk->mimeType($candidate['path']) ?: 'application/octet-stream';
+
+                return response()->file($absolutePath, [
+                    'Content-Type'        => $mimeType,
+                    'Content-Disposition' => 'inline; filename="' . basename($candidate['path']) . '"',
+                    'Cache-Control'       => 'private, max-age=3600',
+                ]);
+            }
+        }
+
+        return response()->json([
+            'status'  => 'error',
+            'message' => 'File bukti transfer tidak ditemukan di penyimpanan.',
+        ], 404);
     }
 
     /**
