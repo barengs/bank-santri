@@ -66,8 +66,8 @@ const MainLayout = () => {
                 </main>
 
                 {/* Footer matching SMPT style */}
-                <footer className="w-full py-2 px-6 bg-[#182234] text-white text-xs text-center border-t border-slate-800 shrink-0 select-none z-10">
-                    <p className="text-[11px] text-slate-300">
+                <footer className="w-full py-2 px-6 bg-white text-slate-400 text-xs text-center border-t border-slate-200/80 shrink-0 select-none z-10">
+                    <p className="text-[11px] text-slate-400">
                         © 2026 All rights reserved. Made with <span className="text-rose-500">❤️</span> by PT. Unggul Mediatama Indonesia
                     </p>
                 </footer>

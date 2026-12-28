@@ -4,13 +4,11 @@
     <title>Handing over session... - Bank Santri</title>
     <link rel="icon" type="image/png" href="/favicon.png">
 </head>
-<body style="background: #0f172a; color: white; font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0;">
+<body style="background: #f8fafc; color: #0f172a; font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0;">
     <div style="text-align: center;">
-        <div style="width: 64px; height: 64px; background: #ffffff; border-radius: 14px; padding: 8px; margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.2);">
-            <img src="/images/logo-bms.png" alt="Bank Santri" style="width: 100%; height: 100%; object-fit: contain;" />
-        </div>
+        <img src="/images/logo-bms.png" alt="Bank Santri" style="width: 64px; height: 64px; object-fit: contain; margin: 0 auto 16px; display: block;" />
         <div style="margin-bottom: 20px;">Memasuki Bank Santri...</div>
-        <div style="width: 40px; height: 40px; border: 4px solid rgba(255,255,255,0.1); border-top-color: #6366f1; border-radius: 50%; animation: spin 1s linear infinite; margin: auto;"></div>
+        <div style="width: 40px; height: 40px; border: 4px solid #e2e8f0; border-top-color: #085E24; border-radius: 50%; animation: spin 1s linear infinite; margin: auto;"></div>
     </div>
 
     <script>
