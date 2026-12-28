@@ -136,7 +136,7 @@ const PanduanPage = () => {
                         <span>Panduan Operasional</span>
                     </div>
                     <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white mb-1.5">
-                        Buku Panduan & Akuntansi Bank Santri
+                        Buku Panduan & Akuntansi Baitul Maal Santri
                     </h1>
                     <p className="text-slate-300 text-xs md:text-sm max-w-3xl leading-relaxed">
                         Standar Prosedur Operasional (SOP) core banking pesantren: tata cara penggunaan rekening wadiah, aturan debet-kredit Chart of Accounts (COA), serta panduan langkah demi langkah seluruh modul.
@@ -198,7 +198,7 @@ const PanduanPage = () => {
                         <div className="space-y-5">
                             <div className="border-b border-slate-200 pb-3">
                                 <h2 className="text-lg font-bold text-slate-900">Panduan Lengkap Master Data</h2>
-                                <p className="text-xs text-slate-500">Keterangan kegunaan dan tata cara penggunaan seluruh konfigurasi fondasi Bank Santri</p>
+                                <p className="text-xs text-slate-500">Keterangan kegunaan dan tata cara penggunaan seluruh konfigurasi fondasi Baitul Maal Santri</p>
                             </div>
 
                             <p className="text-xs text-slate-600">
@@ -822,7 +822,7 @@ const PanduanPage = () => {
                             <div className="mt-4 pt-4 border-t border-slate-200">
                                 <h3 className="font-bold text-slate-900 text-[12px] uppercase block mb-2 border-b border-slate-200 pb-1">B. Penanganan Tunggakan & Sistem Pelunasan (FIFO)</h3>
                                 <p className="text-xs text-slate-600 mb-2 leading-relaxed">
-                                    Tagihan yang melewati tanggal jatuh tempo otomatis berubah statusnya menjadi <strong>OVERDUE (Tunggakan)</strong>. Sistem Bank Santri menerapkan <strong>Prinsip FIFO (First-In, First-Out)</strong> yang mutlak. Artinya, pelunasan tagihan <strong>WAJIB</strong> dimulai dari periode/bulan tertua. Santri tidak diperbolehkan melompati bulan (misalnya membayar SPP Mei jika SPP Maret belum lunas).
+                                    Tagihan yang melewati tanggal jatuh tempo otomatis berubah statusnya menjadi <strong>OVERDUE (Tunggakan)</strong>. Sistem Baitul Maal Santri menerapkan <strong>Prinsip FIFO (First-In, First-Out)</strong> yang mutlak. Artinya, pelunasan tagihan <strong>WAJIB</strong> dimulai dari periode/bulan tertua. Santri tidak diperbolehkan melompati bulan (misalnya membayar SPP Mei jika SPP Maret belum lunas).
                                 </p>
                                 <ul className="text-xs text-slate-600 list-disc pl-5 space-y-1.5">
                                     <li><strong>Pelunasan Tunai via Teller:</strong> Teller mengakses menu <em>Pembayaran & Tagihan &gt; Proses Pembayaran</em>. Setelah memasukkan NIS santri, sistem akan menampilkan rincian riwayat seluruh tunggakan. Teller hanya dapat mencentang dan melunasi periode-periode tertua terlebih dahulu.</li>
@@ -890,7 +890,7 @@ const PanduanPage = () => {
                             <div className="bg-slate-50 border-l-2 border-blue-600 p-2.5">
                                 <span className="font-bold text-slate-900 text-[11px] uppercase block mb-1">Kegunaan Fitur:</span>
                                 <p className="text-xs text-slate-600 leading-relaxed">
-                                    Menghubungkan mesin kasir toko/kantin pihak ketiga dengan server Bank Santri. Santri dapat jajan cukup dengan menempelkan kartu identitas RFID tanpa menggunakan uang tunai fisik yang rawan hilang atau dicuri, dengan validasi kuota batas belanja harian yang diawasi otomatis oleh sistem.
+                                    Menghubungkan mesin kasir toko/kantin pihak ketiga dengan server Baitul Maal Santri. Santri dapat jajan cukup dengan menempelkan kartu identitas RFID tanpa menggunakan uang tunai fisik yang rawan hilang atau dicuri, dengan validasi kuota batas belanja harian yang diawasi otomatis oleh sistem.
                                 </p>
                             </div>
 
@@ -911,7 +911,7 @@ const PanduanPage = () => {
                                     </li>
                                     <li>
                                         <strong>Verifikasi Tap Kartu RFID:</strong>
-                                        <p className="text-slate-500 mt-0.5">Santri menempelkan kartu ke RFID reader. Server Bank Santri langsung memverifikasi secara real-time: status rekening aktif, sisa saldo mencukupi di atas saldo mengendap, dan total belanja belum melebihi limit tarik harian.</p>
+                                        <p className="text-slate-500 mt-0.5">Santri menempelkan kartu ke RFID reader. Server Baitul Maal Santri langsung memverifikasi secara real-time: status rekening aktif, sisa saldo mencukupi di atas saldo mengendap, dan total belanja belum melebihi limit tarik harian.</p>
                                     </li>
                                     <li>
                                         <strong>Struk & Pencatatan:</strong>

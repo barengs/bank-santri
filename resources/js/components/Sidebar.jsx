@@ -62,13 +62,13 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
             <div className={`flex items-center h-14 md:h-16 bg-white border-b border-slate-100 gap-3 ${isOpen ? 'px-4' : 'justify-center px-2'}`}>
                 <img
                     src="/images/logo-bms.png"
-                    alt="Bank Santri"
+                    alt="Baitul Maal Santri"
                     className="w-9 h-9 object-contain shrink-0"
                 />
                 {isOpen && (
                     <div className="overflow-hidden min-w-0 leading-tight">
-                        <span className="text-[15px] font-bold text-[#093c30] tracking-tight whitespace-nowrap block">
-                            Bank Santri
+                        <span className="text-sm font-bold text-[#093c30] tracking-tight whitespace-nowrap truncate block">
+                            Baitul Maal Santri
                         </span>
                         <span className="text-[11px] text-slate-500 tracking-wide block font-medium">
                             e-Panyeppen

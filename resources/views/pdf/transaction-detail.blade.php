@@ -34,7 +34,7 @@
 </head>
 <body>
     <div class="header center">
-        <h1 class="bold">BANK SANTRI</h1>
+        <h1 class="bold">BAITUL MAAL SANTRI</h1>
         <p>Sistem Keuangan & Perbankan Santri</p>
         <p>Struk Bukti Transaksi</p>
     </div>

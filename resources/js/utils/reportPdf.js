@@ -25,7 +25,7 @@ const generateBankSantriHeader = (doc, reportTitle, periodSubtitle) => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(18);
     doc.setTextColor(30, 58, 138); // Blue-900
-    doc.text('BANK SANTRI', 14, 20);
+    doc.text('BAITUL MAAL SANTRI', 14, 20);
     
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
@@ -64,7 +64,7 @@ const generatePageNumbers = (doc) => {
         doc.setFontSize(8);
         doc.setTextColor(148, 163, 184);
         doc.text(
-            `Halaman ${i} dari ${pageCount} | Bank Santri - Hak Cipta © ${new Date().getFullYear()}`,
+            `Halaman ${i} dari ${pageCount} | Baitul Maal Santri - Hak Cipta © ${new Date().getFullYear()}`,
             doc.internal.pageSize.getWidth() / 2,
             doc.internal.pageSize.getHeight() - 10,
             { align: 'center' }
@@ -506,7 +506,7 @@ export const printReceiptPdf = (data, title = 'BUKTI TRANSAKSI') => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
     doc.setTextColor(15, 23, 42);
-    doc.text('BANK SANTRI', doc.internal.pageSize.getWidth() / 2, 15, { align: 'center' });
+    doc.text('BAITUL MAAL SANTRI', doc.internal.pageSize.getWidth() / 2, 15, { align: 'center' });
     
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
@@ -585,7 +585,7 @@ export const printReceiptPdf = (data, title = 'BUKTI TRANSAKSI') => {
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(7);
     doc.setTextColor(148, 163, 184);
-    doc.text('Dokumen ini adalah bukti transaksi yang sah dan dicetak secara otomatis oleh sistem Bank Santri.', doc.internal.pageSize.getWidth() / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' });
+    doc.text('Dokumen ini adalah bukti transaksi yang sah dan dicetak secara otomatis oleh sistem Baitul Maal Santri.', doc.internal.pageSize.getWidth() / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' });
     
     doc.save(`Kuitansi_${data.reference_number || data.payment_ref || Date.now()}.pdf`);
 };
@@ -743,7 +743,7 @@ export const printRekeningKoranPdf = (data) => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
     doc.setTextColor(30, 58, 138);
-    doc.text('BANK SANTRI', 14, 18);
+    doc.text('BAITUL MAAL SANTRI', 14, 18);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
@@ -988,7 +988,7 @@ export const printRekeningKoranPdf = (data) => {
         { align: 'center' }
     );
 
-    doc.text('Petugas Bank Santri', leftCenter, sigY + 24, { align: 'center' });
+    doc.text('Petugas Baitul Maal Santri', leftCenter, sigY + 24, { align: 'center' });
     doc.text(account.customer_name || '-', rightCenter, sigY + 24, { align: 'center' });
 
     doc.setDrawColor(100, 116, 139);

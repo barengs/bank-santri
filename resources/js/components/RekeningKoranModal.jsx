@@ -313,7 +313,7 @@ const RekeningKoranModal = ({
 
                     <div className="p-3 bg-blue-50/60 border border-blue-100 rounded-md">
                         <p className="text-[11px] text-blue-800 leading-relaxed">
-                            PDF dibuat langsung di browser Anda menggunakan data resmi pembukuan Bank Santri (memuat saldo awal, mutasi debit/kredit, saldo akhir, dan pengesahan).
+                            PDF dibuat langsung di browser Anda menggunakan data resmi pembukuan Baitul Maal Santri (memuat saldo awal, mutasi debit/kredit, saldo akhir, dan pengesahan).
                         </p>
                     </div>
 

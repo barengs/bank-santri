@@ -933,7 +933,7 @@ const TopUpCashPage = () => {
 
                         <div className="p-4 space-y-3 text-xs" id="receipt-print-area">
                             <div className="text-center pb-2 border-b border-gray-100">
-                                <h3 className="font-bold text-sm text-gray-800">BANK SANTRI</h3>
+                                <h3 className="font-bold text-sm text-gray-800">BAITUL MAAL SANTRI</h3>
                                 <p className="text-[10px] text-gray-400 uppercase">BUKTI SETORAN TUNAI</p>
                             </div>
 

@@ -362,7 +362,7 @@ const TarikTunaiPage = () => {
                     <div className="relative w-full max-w-sm bg-white rounded-md border border-gray-200 shadow-xl overflow-hidden">
                         <div className="p-4 bg-white" id="printable-receipt">
                             <div className="text-center pb-2 border-b border-gray-200">
-                                <h3 className="font-bold text-sm text-gray-800">BANK SANTRI PESANTREN</h3>
+                                <h3 className="font-bold text-sm text-gray-800">BAITUL MAAL SANTRI PESANTREN</h3>
                                 <p className="text-[10px] text-gray-500 uppercase">Bukti Penarikan Tunai Kas</p>
                             </div>
 

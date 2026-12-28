@@ -46,7 +46,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>BANK SANTRI PESANTREN</h1>
+        <h1>BAITUL MAAL SANTRI PESANTREN</h1>
         <h2>Laporan Saldo Terkini Semua Rekening</h2>
         <div class="subtitle">Dokumen Acuan Mitigasi &amp; Rekonsiliasi Saldo Nasabah</div>
     </div>
@@ -135,13 +135,13 @@
         <tr>
             <td>
                 <div>Mengetahui,</div>
-                <div class="sig-role">Pimpinan / Kepala Bank Santri</div>
+                <div class="sig-role">Pimpinan / Kepala Baitul Maal Santri</div>
                 <div class="sig-space"></div>
                 <div class="sig-name">( ........................................ )</div>
             </td>
             <td>
                 <div>Dicetak Oleh,</div>
-                <div class="sig-role">Petugas / Admin Bank Santri</div>
+                <div class="sig-role">Petugas / Admin Baitul Maal Santri</div>
                 <div class="sig-space"></div>
                 <div class="sig-name">( {{ $printed_by ?? 'Admin Bank' }} )</div>
             </td>
@@ -149,7 +149,7 @@
     </table>
 
     <div class="footer">
-        Dokumen ini dicetak secara otomatis oleh Sistem Bank Santri pada {{ $generated_at }} sebagai acuan mitigasi saldo rekening.
+        Dokumen ini dicetak secara otomatis oleh Sistem Baitul Maal Santri pada {{ $generated_at }} sebagai acuan mitigasi saldo rekening.
     </div>
 </body>
 </html>

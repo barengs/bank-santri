@@ -55,7 +55,7 @@
 <body>
     {{-- Header --}}
     <div class="header">
-        <h1>BANK SANTRI PESANTREN</h1>
+        <h1>BAITUL MAAL SANTRI PESANTREN</h1>
         <h2>Laporan Rekapitulasi Produk Bank & Rincian Transaksi</h2>
         <div class="subtitle">Sistem Informasi Perbankan & Manajemen Saldo Nasabah Pesantren</div>
     </div>
@@ -203,7 +203,7 @@
         <tr>
             <td>
                 <div>Mengetahui & Menyetujui,</div>
-                <div class="sig-role">Pimpinan / Direktur Bank Santri</div>
+                <div class="sig-role">Pimpinan / Direktur Baitul Maal Santri</div>
                 <div class="sig-space"></div>
                 <div class="sig-name">( __________________________ )</div>
                 <div class="sig-nip">NIP / ID: .....................................</div>
@@ -219,7 +219,7 @@
     </table>
 
     <div class="footer">
-        Dokumen Laporan Rekapitulasi Resmi &middot; Bank Santri Pesantren &copy; {{ date('Y') }} &middot; Dicetak otomatis oleh sistem.
+        Dokumen Laporan Rekapitulasi Resmi &middot; Baitul Maal Santri Pesantren &copy; {{ date('Y') }} &middot; Dicetak otomatis oleh sistem.
     </div>
 </body>
 </html>

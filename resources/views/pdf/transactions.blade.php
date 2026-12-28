@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Daftar Transaksi Bank Santri</title>
+    <title>Daftar Transaksi Baitul Maal Santri</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'DejaVu Sans', sans-serif; font-size: 9px; color: #333; padding: 20px; }
@@ -35,7 +35,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>BANK SANTRI</h1>
+        <h1>BAITUL MAAL SANTRI</h1>
         <h2>Laporan Daftar Transaksi</h2>
         <div class="subtitle">Dicetak pada: {{ $generated_at }}</div>
     </div>
@@ -112,7 +112,7 @@
     </table>
 
     <div class="footer">
-        Total: {{ $transactions->count() }} transaksi &middot; Bank Santri &copy; {{ date('Y') }}
+        Total: {{ $transactions->count() }} transaksi &middot; Baitul Maal Santri &copy; {{ date('Y') }}
     </div>
 </body>
 </html>

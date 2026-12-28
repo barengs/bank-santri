@@ -493,7 +493,7 @@ export const buildEscPosReceipt = (data, title = 'BUKTI SETORAN TUNAI', paperMm 
     pushBytes(0x1b, 0x40);
     pushBytes(0x1b, 0x61, 0x01);
     pushBytes(0x1b, 0x45, 0x01);
-    pushText('BANK SANTRI');
+    pushText('BAITUL MAAL SANTRI');
     pushBytes(0x1b, 0x45, 0x00);
     pushText('E-PANYEPPEN');
     pushText(title.toUpperCase());
@@ -590,7 +590,7 @@ const printThermalViaBrowser = (data, title = 'BUKTI SETORAN TUNAI', paperMm = 5
 </style>
 </head>
 <body>
-  <div class="center bold">BANK SANTRI</div>
+  <div class="center bold">BAITUL MAAL SANTRI</div>
   <div class="center">E-PANYEPPEN</div>
   <div class="center">${String(title).toUpperCase()}</div>
   <div class="divider"></div>

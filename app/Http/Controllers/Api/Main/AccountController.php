@@ -166,7 +166,7 @@ class AccountController extends Controller
             // card_number from request is no longer strictly used/required from UI, but keep validation if passed internally
             'card_number'    => 'nullable|string|unique:accounts,card_number',
         ], [
-            'account_number.unique' => "Santri '{$request->customer_name}' dengan NIS '{$request->account_number}' sudah memiliki rekening terdaftar di Bank Santri.",
+            'account_number.unique' => "Santri '{$request->customer_name}' dengan NIS '{$request->account_number}' sudah memiliki rekening terdaftar di Baitul Maal Santri.",
             'card_number.unique'    => "Nomor kartu '{$request->card_number}' sudah terdaftar pada rekening lain.",
             'product_id.exists'     => 'Produk tabungan yang dipilih tidak valid.',
         ]);

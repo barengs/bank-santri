@@ -58,10 +58,10 @@ const LoginPage = () => {
                 <div className="text-center mb-6">
                     <img
                         src="/images/logo-bms.png"
-                        alt="Bank Santri"
+                        alt="Baitul Maal Santri"
                         className="w-20 h-20 object-contain mx-auto mb-3"
                     />
-                    <h1 className="text-xl font-bold text-slate-800">Bank Santri</h1>
+                    <h1 className="text-xl font-bold text-slate-800">Baitul Maal Santri</h1>
                     <p className="text-xs text-slate-500">Sistem Manajemen Keuangan Pesantren</p>
                 </div>
 
@@ -138,7 +138,7 @@ const LoginPage = () => {
                 </div>
 
                 <p className="mt-6 text-center text-xs text-slate-400">
-                    &copy; {new Date().getFullYear()} Bank Santri Ecosystem
+                    &copy; {new Date().getFullYear()} Baitul Maal Santri Ecosystem
                 </p>
             </div>
         </div>

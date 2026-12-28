@@ -508,7 +508,7 @@ const NasabahPage = () => {
                                         <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
                                         <span>
                                             Santri ini sudah memiliki rekening aktif (Status: {selectedStudent.account_status || 'AKTIF'}). 
-                                            Proses pembukaan rekening akan gagal karena NIS sudah terdaftar di sistem Bank Santri.
+                                            Proses pembukaan rekening akan gagal karena NIS sudah terdaftar di sistem Baitul Maal Santri.
                                         </span>
                                     </div>
                                 )}
