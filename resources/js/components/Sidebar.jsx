@@ -60,8 +60,12 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         >
             {/* Sidebar Brand Header */}
             <div className="flex items-center h-14 md:h-16 px-4 bg-[#141c2b] border-b border-white/10 gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white shrink-0 shadow-sm">
-                    <Banknote className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-lg bg-white p-1 flex items-center justify-center shrink-0 shadow-sm">
+                    <img
+                        src="/images/logo-bms.png"
+                        alt="Bank Santri"
+                        className="w-full h-full object-contain"
+                    />
                 </div>
                 <div className={`overflow-hidden transition-all duration-300 ${isOpen ? 'opacity-100' : 'opacity-0 w-0'}`}>
                     <span className="text-base font-bold text-white tracking-tight whitespace-nowrap block">
